@@ -132,7 +132,8 @@ class SubscriptionScreen extends StatelessWidget {
                       else
                         const Text(
                           'Assinatura vencida: a loja está suspensa. '
-                          'Pague para reativar imediatamente.',
+                          'Fale com a Inforizz pelo WhatsApp para pagar e '
+                          'reativar.',
                         ),
                     ],
                   ),

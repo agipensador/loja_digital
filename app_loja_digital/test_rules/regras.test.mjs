@@ -318,7 +318,7 @@ describe('ofertas A2', () => {
     );
   });
 
-  test('dona edita a oferta e pode voltá-la para "pending" (reenviar)', async () => {
+  test('dona edita a oferta reprovada voltando-a para "pending" (reenviar)', async () => {
     await env.withSecurityRulesDisabled((c) =>
       updateDoc(doc(c.firestore(), 'a2_offers/ofA'), {
         status: 'rejected',
@@ -327,8 +327,22 @@ describe('ofertas A2', () => {
       }),
     );
     const of = doc(db('donaA'), 'a2_offers/ofA');
-    await assertSucceeds(updateDoc(of, { title: 'Oferta A, foto nova' }));
-    await assertSucceeds(updateDoc(of, { status: 'pending', reviewNote: '' }));
+    // Editar sem devolver para a fila: negado.
+    await assertFails(updateDoc(of, { title: 'Oferta A, foto nova' }));
+    await assertSucceeds(
+      updateDoc(of, { title: 'Oferta A, foto nova', status: 'pending', reviewNote: '' }),
+    );
+  });
+
+  // Revisor, 03/12 (L5): sem isto, a dona trocava foto e preço de uma oferta
+  // já aprovada e ela continuava aprovada.
+  test('oferta aprovada não muda de conteúdo e continua aprovada', async () => {
+    await env.withSecurityRulesDisabled((c) =>
+      updateDoc(doc(c.firestore(), 'a2_offers/ofA'), { status: 'approved' }),
+    );
+    const of = doc(db('donaA'), 'a2_offers/ofA');
+    await assertFails(updateDoc(of, { title: 'Outra coisa', price: 1 }));
+    await assertSucceeds(updateDoc(of, { title: 'Outra coisa', price: 1, status: 'pending' }));
   });
 
   // Revisor, 03/12: o update só conferia o storeId ANTIGO (`resource`).

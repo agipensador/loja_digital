@@ -322,8 +322,9 @@ service cloud.firestore {
     // ------------------------------------------------------------------
     // Quem decide `status` e `reviewNote` é o A2 (a resposta da moderação
     // chega pelo servidor, Admin SDK); `a2Sync` é a situação do envio, também
-    // do servidor. A loja só publica como "pending", e pode voltar uma oferta
-    // para "pending" (reenviar depois de editar). L5, 03/12.
+    // do servidor. A loja só publica como "pending", e toda edição da loja
+    // devolve a oferta para "pending": conteúdo novo nunca fica aprovado sem
+    // passar pela moderação de novo. L5, 03/12.
     function semDecisaoDoA2(data) {
       return data.get('status', 'pending') == 'pending' &&
         data.get('reviewNote', '') in ['', null];
@@ -337,8 +338,7 @@ service cloud.firestore {
       allow update: if isMaster(resource.data.storeId) &&
         request.resource.data.storeId == resource.data.storeId &&
         !changed().hasAny(['a2Sync']) &&
-        (!changed().hasAny(['status', 'reviewNote']) ||
-         semDecisaoDoA2(request.resource.data));
+        semDecisaoDoA2(request.resource.data);
       allow delete: if isMaster(resource.data.storeId);
     }
 
