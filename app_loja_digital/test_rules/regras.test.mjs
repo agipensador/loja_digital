@@ -1,11 +1,10 @@
 // Regras do Firestore da Loja (L4). São a única coisa que impede uma loja de
 // ler ou mexer na outra. Rodar com `npm test` nesta pasta (sobe o emulador).
 //
-// Dois grupos:
-// - testes comuns: o que as regras de HOJE já garantem (têm de ficar verdes);
-// - testes `todo` (L5): o que hoje NÃO está garantido. Eles falham agora de
-//   propósito — o relatório mostra "# TODO" — e viram comuns quando a L5
-//   mudar a regra. Não apagar: são a lista do que falta fechar.
+// Os `todo` que a L4 deixou (o que a regra não garantia) viraram testes
+// comuns na L5 (03/12). Teste novo de algo que ainda não vale entra como
+// `todo`, com a tarefa que fecha.
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import {
@@ -13,7 +12,17 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 
 let env;
 
@@ -199,66 +208,132 @@ describe('dona da loja A não entra na loja B', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Pendentes: hoje passam pela regra e não deveriam. A L5 fecha.
-describe('pendentes (L5) — hoje a regra deixa', () => {
-  test('dona não grava `active` da própria loja', { todo: 'L5: active só pelo backend' }, async () => {
+// L5 (03/12): situação, plano e assinatura só pelo painel-mestre e pelo
+// servidor. Eram os `todo` da L4.
+describe('a dona não mexe na própria situação, plano e assinatura', () => {
+  test('dona não grava `active` da própria loja', async () => {
     await env.withSecurityRulesDisabled((c) =>
       updateDoc(doc(c.firestore(), 'stores/lojaA'), { active: false }),
     );
     await assertFails(updateDoc(doc(db('donaA'), 'stores/lojaA'), { active: true }));
   });
 
-  test(
-    'dona não grava `subscription` da própria loja',
-    { todo: 'L5: plano só pelo backend' },
-    async () => {
-      await assertFails(
-        updateDoc(doc(db('donaA'), 'stores/lojaA'), {
-          subscription: { plan: 'pro', status: 'active', paidUntil: 4102444800000 },
-        }),
-      );
-    },
-  );
+  test('dona não grava `subscription` da própria loja (nem estende o grátis)', async () => {
+    await assertFails(
+      updateDoc(doc(db('donaA'), 'stores/lojaA'), {
+        subscription: { plan: 'pro', status: 'active', paidUntil: 4102444800000 },
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(db('donaA'), 'stores/lojaA'), {
+        'subscription.trialEndsAt': 4102444800000,
+      }),
+    );
+  });
 
-  test(
-    'logado de fora não lê a oferta A2 de outra loja',
-    { todo: 'L5: a2_offers só para a equipe da loja' },
-    async () => {
-      await assertFails(getDoc(doc(db('donaA'), 'a2_offers/ofB')));
-      await assertFails(getDoc(doc(db('joao'), 'a2_offers/ofB')));
-    },
-  );
+  test('dona não troca o próprio plano', async () => {
+    await assertFails(updateDoc(doc(db('donaA'), 'stores/lojaA'), { plan: 'multilojas_plus' }));
+  });
 
-  test(
-    'dona não aprova a própria oferta A2',
-    { todo: 'L5: status da oferta só pela moderação' },
-    async () => {
-      await assertFails(updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { status: 'approved' }));
-      await assertFails(
-        setDoc(doc(db('donaA'), 'a2_offers/novaA'), {
-          storeId: 'lojaA',
-          status: 'approved',
-          title: 'Aprovada por mim',
-        }),
-      );
-    },
-  );
+  test('dona não muda o valor da taxa da plataforma', async () => {
+    await assertFails(
+      updateDoc(doc(db('donaA'), 'stores/lojaA'), { 'serviceFee.amount': 0 }),
+    );
+  });
 
-  // Revisor, 03/12: o update só confere o storeId ANTIGO (`resource`), então a
-  // dona de A passa a própria oferta para o nome da loja B.
-  test(
-    'dona de A não passa a própria oferta para o nome da loja B',
-    { todo: 'L5: storeId da oferta não muda no update' },
-    async () => {
-      await assertFails(updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { storeId: 'lojaB' }));
-    },
-  );
+  test('controle: o que a dona já fazia continua (nome, quem paga a taxa, pedir encerramento)', async () => {
+    const a = doc(db('donaA'), 'stores/lojaA');
+    await assertSucceeds(updateDoc(a, { name: 'Loja A nova' }));
+    await assertSucceeds(updateDoc(a, { 'serviceFee.payer': 'store', 'serviceFee.paidBy': 'store' }));
+    await assertSucceeds(updateDoc(a, { closureRequested: true }));
+  });
+
+  test('controle: o painel-mestre troca plano, estende o grátis e desativa', async () => {
+    const a = doc(db('admin'), 'stores/lojaA');
+    await assertSucceeds(updateDoc(a, { plan: 'multilojas' }));
+    await assertSucceeds(updateDoc(a, { 'subscription.trialEndsAt': 4102444800000 }));
+    await assertSucceeds(updateDoc(a, { active: false }));
+  });
 });
 
 // ---------------------------------------------------------------------------
-describe('ofertas A2 — o que já vale', () => {
+describe('ofertas A2', () => {
   test('sem login não lê oferta', async () => {
     await assertFails(getDoc(doc(db(null), 'a2_offers/ofA')));
+  });
+
+  test('logado de fora não lê a oferta A2 de outra loja', async () => {
+    await assertFails(getDoc(doc(db('donaA'), 'a2_offers/ofB')));
+    await assertFails(getDoc(doc(db('joao'), 'a2_offers/ofB')));
+  });
+
+  test('equipe da loja lê; a lista por storeId (a tela "Publicar no A2") funciona', async () => {
+    await assertSucceeds(getDoc(doc(db('func1'), 'a2_offers/ofB')));
+    await assertSucceeds(getDoc(doc(db('admin'), 'a2_offers/ofB')));
+    const q = query(collection(db('donaA'), 'a2_offers'), where('storeId', '==', 'lojaA'));
+    const lidas = await assertSucceeds(getDocs(q));
+    assert.equal(lidas.size, 1);
+  });
+
+  test('a lista sem filtro de loja é negada', async () => {
+    await assertFails(getDocs(collection(db('donaA'), 'a2_offers')));
+  });
+
+  test('dona publica como "pending", com o formato do app', async () => {
+    await assertSucceeds(
+      setDoc(doc(db('donaA'), 'a2_offers/novaA'), {
+        storeId: 'lojaA',
+        productId: 'p1',
+        title: 'Blusa',
+        status: 'pending',
+        reviewNote: '',
+        source: 'loja_digital',
+        contractVersion: 1,
+      }),
+    );
+  });
+
+  test('dona não aprova a própria oferta A2', async () => {
+    await assertFails(updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { status: 'approved' }));
+    await assertFails(
+      setDoc(doc(db('donaA'), 'a2_offers/novaA'), {
+        storeId: 'lojaA',
+        status: 'approved',
+        title: 'Aprovada por mim',
+      }),
+    );
+  });
+
+  test('dona não escreve o motivo nem a situação do envio', async () => {
+    await assertFails(updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { reviewNote: 'ok' }));
+    await assertFails(
+      updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { a2Sync: { estado: 'enviado' } }),
+    );
+    await assertFails(
+      setDoc(doc(db('donaA'), 'a2_offers/novaA'), {
+        storeId: 'lojaA',
+        status: 'pending',
+        a2Sync: { estado: 'enviado' },
+      }),
+    );
+  });
+
+  test('dona edita a oferta e pode voltá-la para "pending" (reenviar)', async () => {
+    await env.withSecurityRulesDisabled((c) =>
+      updateDoc(doc(c.firestore(), 'a2_offers/ofA'), {
+        status: 'rejected',
+        reviewNote: 'foto ruim',
+        a2Sync: { estado: 'enviado' },
+      }),
+    );
+    const of = doc(db('donaA'), 'a2_offers/ofA');
+    await assertSucceeds(updateDoc(of, { title: 'Oferta A, foto nova' }));
+    await assertSucceeds(updateDoc(of, { status: 'pending', reviewNote: '' }));
+  });
+
+  // Revisor, 03/12: o update só conferia o storeId ANTIGO (`resource`).
+  test('dona de A não passa a própria oferta para o nome da loja B', async () => {
+    await assertFails(updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { storeId: 'lojaB' }));
   });
 
   test('dona de A não cria nem mexe em oferta da loja B', async () => {
@@ -266,5 +341,9 @@ describe('ofertas A2 — o que já vale', () => {
       setDoc(doc(db('donaA'), 'a2_offers/falsa'), { storeId: 'lojaB', status: 'pending' }),
     );
     await assertFails(updateDoc(doc(db('donaA'), 'a2_offers/ofB'), { title: 'X' }));
+  });
+
+  test('controle: dona retira a própria oferta', async () => {
+    await assertSucceeds(deleteDoc(doc(db('donaA'), 'a2_offers/ofA')));
   });
 });

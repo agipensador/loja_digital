@@ -7,6 +7,25 @@
 **Última atualização:** 2026-12-03
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
+**Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
+
+### Rodada 2026-12-03 (tarde) — o dono não mexe mais na própria assinatura (tarefa L5, Opus)
+- **Regras:** a dona (master) não grava mais `active`, `plan` nem
+  `subscription` da própria loja (antes conseguia estender o próprio período
+  grátis). O valor da taxa continua travado; quem paga a taxa, o nome e o
+  pedido de encerramento continuam com ela. Plano, grátis e situação: só o
+  painel-mestre (e, depois, o servidor).
+- **Ofertas do A2 (`a2_offers`):** só a equipe da loja e o superadmin leem; a
+  lista precisa do filtro `storeId` (é o que a tela já faz). A loja só publica
+  como `pending`; não grava `reviewNote` nem `a2Sync`; não troca o `storeId`;
+  pode voltar a própria oferta para `pending` (reenviar depois de editar).
+- **App:** "Escolher" plano e "Quero o plano" abrem o WhatsApp com o plano e o
+  período; saíram `changePlan`, o pagamento simulado (só aparecia em
+  desenvolvimento) e o `PaymentService` do `TenantManager`.
+- `test_rules`: 53 verdes, nenhum `todo`. `flutter test`: 100 verdes.
+- **Só vale no ar depois de publicar as regras** (pedido do dono):
+  `firebase deploy --only firestore:rules --project loja-digital-ju0714`.
+  Antes, conferir com `firebase login:list` a conta logada.
 
 ### Rodada 2026-12-03 — regras do Firestore com teste no emulador (tarefa L4, agente)
 - **As regras passam a ter teste.** São elas que impedem uma loja de ler a

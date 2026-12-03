@@ -116,17 +116,19 @@ service cloud.firestore {
       // assume depois de confirmar o e-mail (regra de update abaixo).
       allow create: if isSuperAdmin();
 
-      // Donos administram a loja (sócios, plano, quem paga a taxa). Não
-      // podem: trocar o dono, marcar MP como conectado (só o backend) nem
-      // mudar o VALOR da taxa da plataforma (só o superadmin).
-      // TODO(Fase B): mover 'active'/'subscription' para backend-only.
+      // Donos administram a loja (sócios, nome, quem paga a taxa). Não
+      // podem: trocar o dono, marcar MP como conectado (só o backend), mudar
+      // o VALOR da taxa da plataforma, nem mexer na própria situação, no
+      // plano ou na assinatura (L5, 03/12: antes o dono estendia o próprio
+      // período grátis). Isso fica com o painel-mestre e com o servidor.
       allow update: if isSuperAdmin() || (
         isMaster(storeId) &&
         request.resource.data.masters.size() >= 1 &&
         request.resource.data.masters.size() <= 3 &&
         (resource.data.get('ownerUid', '') == '' ||
          resource.data.ownerUid in request.resource.data.masters) &&
-        !changed().hasAny(['ownerUid', 'mpConnected']) &&
+        !changed().hasAny(['ownerUid', 'mpConnected',
+                           'active', 'plan', 'subscription']) &&
         request.resource.data.get('serviceFee', {}).get('amount', 0.99) ==
           resource.data.get('serviceFee', {}).get('amount', 0.99));
 
@@ -318,10 +320,26 @@ service cloud.firestore {
     // ------------------------------------------------------------------
     // Outbox do contrato A2 (ver docs/A2_INTEGRACAO.md)
     // ------------------------------------------------------------------
+    // Quem decide `status` e `reviewNote` é o A2 (a resposta da moderação
+    // chega pelo servidor, Admin SDK); `a2Sync` é a situação do envio, também
+    // do servidor. A loja só publica como "pending", e pode voltar uma oferta
+    // para "pending" (reenviar depois de editar). L5, 03/12.
+    function semDecisaoDoA2(data) {
+      return data.get('status', 'pending') == 'pending' &&
+        data.get('reviewNote', '') in ['', null];
+    }
+
     match /a2_offers/{offerId} {
-      allow read: if signedIn();
-      allow create: if isMaster(request.resource.data.storeId);
-      allow update, delete: if isMaster(resource.data.storeId);
+      allow read: if isSuperAdmin() || isTeam(resource.data.storeId);
+      allow create: if isMaster(request.resource.data.storeId) &&
+        semDecisaoDoA2(request.resource.data) &&
+        !('a2Sync' in request.resource.data);
+      allow update: if isMaster(resource.data.storeId) &&
+        request.resource.data.storeId == resource.data.storeId &&
+        !changed().hasAny(['a2Sync']) &&
+        (!changed().hasAny(['status', 'reviewNote']) ||
+         semDecisaoDoA2(request.resource.data));
+      allow delete: if isMaster(resource.data.storeId);
     }
 
     // Bloqueia qualquer caminho não previsto (inclui as coleções antigas
