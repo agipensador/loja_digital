@@ -1,0 +1,16 @@
+{
+  "name": "loja-firestore-regras",
+  "private": true,
+  "type": "module",
+  "description": "Teste das regras do Firestore da Loja (L4). Rodar com: npm test (confere Java e porta, depois sobe o emulador sozinho).",
+  "scripts": {
+    "pretest": "node checar.mjs",
+    "test": "firebase emulators:exec --only firestore --project demo-loja --config ../firebase.json \"node --test\""
+  },
+  "comentario": "firebase-tools 13 roda o emulador com Java 17 (o do PC); a 14+ pede Java 21. Mesmo molde do mbti_project/firestore_tests.",
+  "devDependencies": {
+    "firebase-tools": "^13.35.1",
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0"
+  }
+}
