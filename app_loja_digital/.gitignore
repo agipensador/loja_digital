@@ -46,6 +46,7 @@ app.*.map.json
 
 # Ferramentas de operação (tool/) e chaves — NUNCA commitar chaves
 /tool/node_modules/
+/test_rules/node_modules/
 *service-account*.json
 *-admin*.json
 /build/web_*/

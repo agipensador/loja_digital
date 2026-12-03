@@ -4,9 +4,38 @@
 > o que já funciona, o que falta e o que só você (Giovanni) precisa fazer.
 > Detalhe técnico completo e checklist por fase: [ARQUITETURA_SAAS.md](ARQUITETURA_SAAS.md).
 
-**Última atualização:** 2026-10-30
+**Última atualização:** 2026-12-03
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
+
+### Rodada 2026-12-03 — regras do Firestore com teste no emulador (tarefa L4, agente)
+- **As regras passam a ter teste.** São elas que impedem uma loja de ler a
+  outra; até aqui eram conferidas à mão. Rodar (precisa de Java 11+, o PC
+  usa o 17):
+  ```bash
+  cd test_rules
+  npm install   # só da primeira vez
+  npm test      # confere Java e porta 8080, sobe o emulador e roda tudo
+  ```
+- **Verdes (o que a regra de hoje garante):** usuário comum e dona de outra
+  loja não criam loja (superadmin cria); e-mail não confirmado não assume a
+  loja provisionada; confirmado e igual ao `pendingOwnerEmail` assume (também
+  com maiúsculas no login), sem mudar mais nada e só uma vez; dona da loja A
+  não lê equipe, fornecedores, pedidos, uso, tokens e contador da B, e não
+  grava na B como equipe (nem o documento da loja). Atenção: como **cliente**
+  cadastrado na B (`users/{uid}.storeId`), qualquer conta ainda baixa
+  estoque e usa o contador — é o `TODO(Fase B)` do checkout no app.
+- **Pendentes (`todo`, a L5 fecha):** hoje a regra **deixa** a dona gravar
+  `active` e `subscription` da própria loja; qualquer logado ler a oferta A2
+  de outra loja; a dona aprovar a própria oferta (`status: approved`); a dona
+  passar a própria oferta para o nome de outra loja (trocar `storeId`). Esses
+  testes falham de propósito e aparecem como `# TODO` — sem derrubar o
+  `npm test`. Quando a regra mudar, tire o `todo`.
+- Java ausente ou porta ocupada: o `npm test` para antes, com a frase do
+  problema (`test_rules/checar.mjs`).
+- Leitura pública continua de propósito: documento da loja, `products`,
+  `config`, `home`, `locations`, `deliveryZones` (o site lê sem login).
+- Nada publicado; o app não mudou.
 
 ### Rodada 2026-10-30 — site da loja pronto para hospedar (tarefa L1, agente)
 - **O site de cada loja já compila com a marca dela.**
