@@ -29,7 +29,7 @@ export function versaoDoJava(saida) {
 
 /** Problema com o Java, ou null se está bom. `rodar` = spawnSync. */
 export function problemaDoJava(rodar = spawnSync) {
-  const r = rodar('java', ['-version'], { encoding: 'utf8', shell: process.platform === 'win32' });
+  const r = rodar('java', ['-version'], { encoding: 'utf8' });
   if (r.error || r.status !== 0) {
     return 'Java não encontrado. O emulador do Firestore precisa do Java 11 ou mais novo (o PC usa o 17): instale e ponha o `java` no PATH.';
   }
