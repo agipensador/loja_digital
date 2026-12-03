@@ -116,7 +116,7 @@ void main() async {
 
         // TenantManager: a CONTA da loja atual (equipe, plano, assinatura).
         ChangeNotifierProxyProvider<UserManager, TenantManager>(
-          create: (_) => TenantManager(FakePaymentService()),
+          create: (_) => TenantManager(),
           update: (_, userManager, tenantManager) =>
               tenantManager!..updateUser(userManager),
           lazy: false,

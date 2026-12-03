@@ -6,19 +6,20 @@ import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/models/store_account.dart';
 import 'package:app_loja_digital/models/subscription.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
-import 'package:app_loja_digital/services/payment_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 /// Gerencia a CONTA da loja atual (stores/{storeId}): equipe (masters/admins),
-/// plano e assinatura. Escuta o doc em tempo real — mudar um papel ou pagar
-/// reflete no app na hora.
+/// plano e assinatura. Escuta o doc em tempo real — mudar um papel ou o
+/// painel-mestre registrar um pagamento reflete no app na hora.
+///
+/// Plano, situação e assinatura são só de leitura aqui: quem grava é o
+/// painel-mestre (e, depois, o servidor). As regras negam o dono (L5).
 class TenantManager extends ChangeNotifier {
-  TenantManager(this._paymentService) {
+  TenantManager() {
     _listen();
   }
 
-  final PaymentService _paymentService;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   StoreAccount? store;
@@ -72,14 +73,17 @@ class TenantManager extends ChangeNotifier {
   }
 
   void _listen() {
-    _sub = Tenant.storeRef.snapshots().listen((snap) {
-      final wasMaster = isMaster;
-      store = snap.exists ? StoreAccount.fromDocument(snap) : null;
-      if (isMaster != wasMaster) _listenStaff();
-      notifyListeners();
-    }, onError: (Object e) {
-      debugPrint('Erro ao carregar a loja ${Tenant.storeId}: $e');
-    });
+    _sub = Tenant.storeRef.snapshots().listen(
+      (snap) {
+        final wasMaster = isMaster;
+        store = snap.exists ? StoreAccount.fromDocument(snap) : null;
+        if (isMaster != wasMaster) _listenStaff();
+        notifyListeners();
+      },
+      onError: (Object e) {
+        debugPrint('Erro ao carregar a loja ${Tenant.storeId}: $e');
+      },
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -198,15 +202,21 @@ class TenantManager extends ChangeNotifier {
   Future<void> requestStoreClosure(String reason) async {
     if (!isOwner) return;
     final batch = _firestore.batch();
-    batch.set(_firestore.collection('platform').doc('closureRequests')
-        .collection('requests').doc(Tenant.storeId), {
-      'storeId': Tenant.storeId,
-      'storeName': store?.name ?? '',
-      'requestedBy': _currentUid,
-      'reason': reason,
-      'requestedAt': FieldValue.serverTimestamp(),
-      'status': 'pending',
-    });
+    batch.set(
+      _firestore
+          .collection('platform')
+          .doc('closureRequests')
+          .collection('requests')
+          .doc(Tenant.storeId),
+      {
+        'storeId': Tenant.storeId,
+        'storeName': store?.name ?? '',
+        'requestedBy': _currentUid,
+        'reason': reason,
+        'requestedAt': FieldValue.serverTimestamp(),
+        'status': 'pending',
+      },
+    );
     batch.update(Tenant.storeRef, {'closureRequested': true});
     await batch.commit();
   }
@@ -216,59 +226,10 @@ class TenantManager extends ChangeNotifier {
     await Tenant.storeRef.update({'serviceFee.paidBy': payer.name});
   }
 
-  // ---------------------------------------------------------------------
-  // Assinatura (somente admin-master) — MOCK hoje, Mercado Pago na Fase 3.
-  // ---------------------------------------------------------------------
-
-  Future<void> changePlan(String planId) async {
-    if (!isMaster) return;
-    await Tenant.storeRef.update({'plan': planId});
-  }
-
-  /// Paga a mensalidade/anuidade (simulado). method: 'pix' | 'credit'.
-  Future<PaymentResult> paySubscription(String method,
-      {BillingPeriod period = BillingPeriod.monthly}) async {
-    final s = store;
-    if (s == null || !isMaster) {
-      return PaymentResult(
-          approved: false, message: 'Apenas admin-master pode pagar.');
-    }
-    loading = true;
-    notifyListeners();
-    try {
-      final Plan plan = s.plan;
-      final orderId = 'sub_${s.id}_${DateTime.now().millisecondsSinceEpoch}';
-
-      final PaymentResult result;
-      if (method == 'pix') {
-        result = await _paymentService.payWithPix(
-          amount: s.subscription.priceFor(plan, period),
-          orderId: orderId,
-          payerEmail: '',
-        );
-      } else {
-        // Cartão real exigirá tokenização; no mock aprova direto.
-        result = await _paymentService.payWithCard(
-          cardToken: 'subscription_mock',
-          amount: s.subscription.priceFor(plan, period),
-          orderId: orderId,
-        );
-      }
-
-      if (result.approved) {
-        s.subscription.registerPayment(plan, method, period: period);
-        await Tenant.storeRef.update({
-          'subscription': s.subscription.toMap(),
-          // Pagou → loja volta ao ar (na Fase 3 isso vira webhook+job).
-          'active': true,
-        });
-      }
-      return result;
-    } finally {
-      loading = false;
-      notifyListeners();
-    }
-  }
+  // A troca de plano e o pagamento da assinatura pelo app saíram na L5
+  // (03/12): as regras negam o dono; ele pede pelo WhatsApp e o painel-mestre
+  // grava. O pagamento automático é ficha própria
+  // (ver _hub/fichas/LOJA-plataforma-e-A2.md).
 
   @override
   void dispose() {
