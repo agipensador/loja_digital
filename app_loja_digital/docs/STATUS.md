@@ -22,10 +22,13 @@
   loja provisionada; confirmado e igual ao `pendingOwnerEmail` assume (também
   com maiúsculas no login), sem mudar mais nada e só uma vez; dona da loja A
   não lê equipe, fornecedores, pedidos, uso, tokens e contador da B, e não
-  grava nada na B (nem o documento da loja).
+  grava na B como equipe (nem o documento da loja). Atenção: como **cliente**
+  cadastrado na B (`users/{uid}.storeId`), qualquer conta ainda baixa
+  estoque e usa o contador — é o `TODO(Fase B)` do checkout no app.
 - **Pendentes (`todo`, a L5 fecha):** hoje a regra **deixa** a dona gravar
   `active` e `subscription` da própria loja; qualquer logado ler a oferta A2
-  de outra loja; a dona aprovar a própria oferta (`status: approved`). Esses
+  de outra loja; a dona aprovar a própria oferta (`status: approved`); a dona
+  passar a própria oferta para o nome de outra loja (trocar `storeId`). Esses
   testes falham de propósito e aparecem como `# TODO` — sem derrubar o
   `npm test`. Quando a regra mudar, tire o `todo`.
 - Java ausente ou porta ocupada: o `npm test` para antes, com a frase do

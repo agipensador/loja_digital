@@ -243,6 +243,16 @@ describe('pendentes (L5) — hoje a regra deixa', () => {
       );
     },
   );
+
+  // Revisor, 03/12: o update só confere o storeId ANTIGO (`resource`), então a
+  // dona de A passa a própria oferta para o nome da loja B.
+  test(
+    'dona de A não passa a própria oferta para o nome da loja B',
+    { todo: 'L5: storeId da oferta não muda no update' },
+    async () => {
+      await assertFails(updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { storeId: 'lojaB' }));
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
