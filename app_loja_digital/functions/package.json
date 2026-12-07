@@ -1,0 +1,22 @@
+{
+  "name": "loja-digital-functions",
+  "private": true,
+  "description": "Cloud Functions da plataforma InfoRizz Lojas. Hoje: criarLoja (L6).",
+  "main": "lib/src/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "lint": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test \"lib/test/**/*.test.js\""
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.0"
+  }
+}

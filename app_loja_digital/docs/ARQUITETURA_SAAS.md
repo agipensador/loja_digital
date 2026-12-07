@@ -109,6 +109,8 @@ Um **único código-base** (Flutter + Firebase) que roda **N lojas**:
 ```
 stores/{storeId}
   name, slug, active, createdAt
+  createdBy                  ← uid de quem criou pela função criarLoja (L6);
+                               loja do painel/provision_store não tem
   ownerUid, masters: [uid] (≤3), admins: [uid] (≤5)
   plan: 'mensal_basico'|'anual_basico'|'mensal_app'|'anual_app'
   subscription: {startedAt, trialEndsAt, paidUntil, lastPaymentAt, lastPaymentMethod}
@@ -126,6 +128,38 @@ platform/
   superadmins/{uid}          ← Giovanni (painel-mestre)
   (futuro) plans/, invoices/
 ```
+
+### 2.6 Servidor (`functions/`, desde a L6 — 2026-12-07)
+A Loja deixou de ser "só Firebase direto do app": o que o aparelho não pode
+gravar (regra `create: superadmin` em `stores`) é feito pelo servidor.
+
+- **Pasta:** `functions/` — TypeScript, Node 22, `firebase-functions` v6 (gen2),
+  região `southamerica-east1`. Testes com `node --test`, sem emulador.
+  ```bash
+  cd functions && npm install
+  npx tsc --noEmit && npm test && npm run build
+  ```
+- **`criarLoja({nome, slug})`** (callable) → `{storeId, slug, nome, trialEndsAt}`.
+  - exige login e `email_verified`; conta com `users/{uid}.blocked == true` não cria;
+  - `slug`: `^[a-z][a-z0-9_]{2,30}$` (o mesmo do painel), fora de
+    `functions/src/loja/reservados.ts`; vira o id do documento `stores/{slug}`;
+  - `nome`: até 60 letras, espaços juntados;
+  - uma loja por conta (`createdBy`); slug e conta conferidos e a loja gravada
+    numa transação só — dois pedidos no mesmo slug: um ganha, o outro recebe
+    "ocupado";
+  - grava os campos do painel com o chamador como `ownerUid` e único
+    `masters`, `pendingOwnerEmail: ''`, `active: true`, plano `unica`, 90
+    dias grátis, taxa 0,99 paga pela loja, `createdBy`;
+  - erro: `HttpsError` com a frase em português e `details.motivo` —
+    `sem_login`, `email_nao_confirmado`, `conta_bloqueada`, `nome_vazio`,
+    `nome_longo`, `slug_formato`, `slug_reservado`, `slug_ocupado`,
+    `ja_tem_loja`, `falha_temporaria` (erro do banco, nada gravado).
+- **Regra pura** em `functions/src/loja/regras.ts`; Firestore só em
+  `firestore_lojas.ts` (trocar de banco = trocar essa classe).
+- **Emulador:** `firebase.json` ganhou `functions` (porta 5001).
+- **Deploy: só o dono.** Projeto no Blaze (já está). Antes, `firebase
+  login:list`; depois `firebase deploy --only functions --project
+  loja-digital-ju0714`. A tela que chama a função é a L8.
 
 ---
 
