@@ -361,3 +361,60 @@ describe('ofertas A2', () => {
     await assertSucceeds(deleteDoc(doc(db('donaA'), 'a2_offers/ofA')));
   });
 });
+
+// ---------------------------------------------------------------------------
+// L12 (revisor, 07/12): o bloqueio é `users/{uid}.blocked`. O bloqueado
+// apagava o próprio documento e o recriava sem o campo — desbloqueado.
+describe('usuário bloqueado não se desbloqueia', () => {
+  const perfil = (extra = {}) => ({
+    name: 'João',
+    email: 'joao@x.com',
+    storeId: 'lojaA',
+    ...extra,
+  });
+  const pôrPerfil = (uid, dados) =>
+    env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `users/${uid}`), dados));
+
+  test('bloqueado não apaga o próprio perfil', async () => {
+    await pôrPerfil('joao', perfil({ blocked: true }));
+    await assertFails(deleteDoc(doc(db('joao'), 'users/joao')));
+  });
+
+  test('bloqueado não troca o perfil por um sem o campo (set sem merge)', async () => {
+    await pôrPerfil('joao', perfil({ blocked: true }));
+    await assertFails(setDoc(doc(db('joao'), 'users/joao'), perfil()));
+  });
+
+  test('perfil novo não nasce com `blocked` vindo do próprio usuário', async () => {
+    await assertFails(setDoc(doc(db('ana'), 'users/ana'), perfil({ blocked: false })));
+    await assertFails(setDoc(doc(db('ana'), 'users/ana'), perfil({ blocked: true })));
+  });
+
+  test('controle: perfil novo sem `blocked` (o saveData do app, com merge) é criado', async () => {
+    await assertSucceeds(setDoc(doc(db('ana'), 'users/ana'), perfil(), { merge: true }));
+  });
+
+  test('controle: quem não está bloqueado apaga o próprio perfil (excluir conta)', async () => {
+    await pôrPerfil('ana', perfil());
+    await assertSucceeds(deleteDoc(doc(db('ana'), 'users/ana')));
+    await pôrPerfil('bia', perfil({ blocked: false }));
+    await assertSucceeds(deleteDoc(doc(db('bia'), 'users/bia')));
+  });
+
+  test('ninguém apaga o perfil de outra pessoa', async () => {
+    await pôrPerfil('ana', perfil());
+    await assertFails(deleteDoc(doc(db('joao'), 'users/ana')));
+  });
+
+  test('controle: bloqueado ainda edita o nome (sem mexer no campo)', async () => {
+    await pôrPerfil('joao', perfil({ blocked: true }));
+    await assertSucceeds(updateDoc(doc(db('joao'), 'users/joao'), { name: 'Jo' }));
+  });
+
+  test('controle: o superadmin bloqueia e desbloqueia', async () => {
+    await pôrPerfil('joao', perfil());
+    const ref = doc(db('admin'), 'users/joao');
+    await assertSucceeds(updateDoc(ref, { blocked: true }));
+    await assertSucceeds(updateDoc(ref, { blocked: false }));
+  });
+});

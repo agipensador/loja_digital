@@ -298,7 +298,9 @@ service cloud.firestore {
       allow read: if signedIn() &&
         (request.auth.uid == uid || isSuperAdmin() ||
          isTeam(resource.data.get('storeId', '')));
-      allow create: if signedIn() && request.auth.uid == uid;
+      // `blocked` só o painel escreve: o perfil nasce sem o campo (L12).
+      allow create: if signedIn() && request.auth.uid == uid &&
+        !('blocked' in request.resource.data);
       allow update: if signedIn() && request.auth.uid == uid &&
         (!('storeId' in resource.data) || resource.data.storeId == '' ||
          request.resource.data.get('storeId', '') == resource.data.storeId) &&
@@ -309,7 +311,10 @@ service cloud.firestore {
       allow update: if isSuperAdmin() &&
         request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['blocked']);
-      allow delete: if signedIn() && request.auth.uid == uid;
+      // Bloqueado não apaga o próprio perfil: apagar e recriar sem o campo
+      // era um jeito de se desbloquear (L12, 07/12).
+      allow delete: if signedIn() && request.auth.uid == uid &&
+        resource.data.get('blocked', false) != true;
 
       // Carrinho, endereços, cartões (mascarados) e favoritos: só o dono.
       match /{subcollection}/{doc} {
