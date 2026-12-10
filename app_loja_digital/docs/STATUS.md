@@ -9,6 +9,30 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-08 (tarde) — o site abre a loja pelo endereço (tarefa L7, Fable)
+
+- **Site único:** build web com `--dart-define=MULTI_LOJA=true`. O primeiro
+  pedaço do caminho é a loja: `lojas.inforizz.com/aal` abre `stores/aal`,
+  fixada no `main` antes de qualquer leitura (`Tenant.abrirPeloEndereco`).
+  Regras puras em `lib/core/endereco_loja.dart`.
+- **Telas internas no `#`:** `/aal#/produto/<id>` e os documentos legais
+  abrem por link e ao recarregar, com a tela inicial embaixo (`pilhaInicial`);
+  qualquer outro `#/...` abre na tela inicial (nunca duas). Os cartões de
+  produto abrem `/produto/<id>` (`ProdutoPeloEndereco` lê o produto quando o
+  link vem de fora). Andar dentro da loja não muda o endereço (como antes).
+- **Sem loja:** raiz mostra a página da plataforma ("Criar minha loja" e "Ver a
+  loja modelo" → `/aal`); slug inválido, loja inexistente ou `active: false`
+  → "Loja não encontrada"; falha ao ler → "Tentar de novo".
+  `lib/screens/plataforma/plataforma_app.dart`.
+- **Sessão de outra loja:** o navegador guarda um login só para todas as lojas
+  do endereço. Ao abrir, conta de outra loja (`users/{uid}.storeId`) fica de
+  fora nesta loja, sem sair da dela (o login já recusava). Exceção, no login e
+  ao abrir: quem é dono ou funcionário da loja aberta — é o caso de quem cria
+  a própria loja pela `criarLoja` com a conta feita em outra.
+- **Sem a flag, nada muda** (sites e apps por loja). Hosting e build do site
+  único: L9. Testes: `test/endereco_loja_test.dart`,
+  `test/plataforma_app_test.dart`.
+
 ### Rodada 2026-12-08 — conta bloqueada não se desbloqueia mais (tarefa L12, agente)
 - **Regras (`users/{uid}`):** quem está com `blocked: true` não apaga mais o
   próprio perfil (apagar e recriar sem o campo desbloqueava a conta e deixava

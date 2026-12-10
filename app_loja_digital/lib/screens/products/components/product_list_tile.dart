@@ -1,3 +1,4 @@
+import 'package:app_loja_digital/core/endereco_loja.dart';
 import 'package:app_loja_digital/helpers/br_format.dart';
 import 'package:app_loja_digital/common/store_image.dart';
 import 'package:app_loja_digital/models/product.dart';
@@ -12,10 +13,13 @@ class ProductListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        Navigator.of(context).pushNamed('/product' , arguments: product);
+        Navigator.of(
+          context,
+        ).pushNamed(rotaDoProduto(product.id!), arguments: product);
       },
       child: Card(
-        shape: RoundedRectangleBorder( // corrigido: Rouded -> Rounded
+        shape: RoundedRectangleBorder(
+          // corrigido: Rouded -> Rounded
           borderRadius: BorderRadius.circular(4),
         ),
         child: Container(
@@ -25,9 +29,7 @@ class ProductListTile extends StatelessWidget {
             children: <Widget>[
               AspectRatio(
                 aspectRatio: 1,
-                child: StoreImage(
-                  product.coverThumb,
-                ),
+                child: StoreImage(product.coverThumb),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -46,10 +48,7 @@ class ProductListTile extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
                         'A partir de',
-                        style: TextStyle(
-                          color: Colors.grey[400],
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: Colors.grey[400], fontSize: 12),
                       ),
                     ),
                     Text(

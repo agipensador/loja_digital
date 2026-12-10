@@ -5,5 +5,15 @@
   "teamLogin": "I'm on the store team",
   "chatTitle": "Support",
   "chatGreeting": "Hi! I'm the {store} assistant. How can I help?",
-  "notificationsTitle": "Notifications"
+  "notificationsTitle": "Notifications",
+  "plataformaNome": "InfoRizz Stores",
+  "plataformaChamada": "Your online store, with stock, orders and team, at an address of your own.",
+  "plataformaVerLojaModelo": "See the sample store",
+  "plataformaCriarLoja": "Create my store",
+  "lojaNaoEncontradaTitulo": "Store not found",
+  "lojaNaoEncontradaTexto": "There is no open store at /{slug}. Check the address or create yours.",
+  "lojaNaoEncontradaInicio": "Go to the start page",
+  "produtoNaoEncontrado": "This product is no longer for sale.",
+  "erroAoAbrirLoja": "Could not open the store now. Check the internet and try again.",
+  "tentarDeNovo": "Try again"
 }

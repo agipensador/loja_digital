@@ -1,3 +1,4 @@
+import 'package:app_loja_digital/core/endereco_loja.dart';
 import 'package:app_loja_digital/common/stock_badge.dart';
 import 'package:app_loja_digital/common/store_image.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
@@ -16,26 +17,25 @@ class SectionItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final product = item.product != null
-        ? context.watch<ProductManager>().findProductById(item.product!)
-        : null;
+    final product =
+        item.product != null
+            ? context.watch<ProductManager>().findProductById(item.product!)
+            : null;
 
     return GestureDetector(
-      onTap: product != null
-          ? () => Navigator.of(context)
-              .pushNamed('/product', arguments: product)
-          : null,
+      onTap:
+          product != null
+              ? () => Navigator.of(
+                context,
+              ).pushNamed(rotaDoProduto(product.id!), arguments: product)
+              : null,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
             StoreImage(item.image is String ? item.image as String : null),
-            Positioned(
-              top: 4,
-              left: 4,
-              child: StockBadge(product),
-            ),
+            Positioned(top: 4, left: 4, child: StockBadge(product)),
           ],
         ),
       ),

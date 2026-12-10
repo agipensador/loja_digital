@@ -133,6 +133,66 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Notificações'**
   String get notificationsTitle;
+
+  /// No description provided for @plataformaNome.
+  ///
+  /// In pt, this message translates to:
+  /// **'InfoRizz Lojas'**
+  String get plataformaNome;
+
+  /// No description provided for @plataformaChamada.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sua loja online, com estoque, pedidos e equipe, num endereço só seu.'**
+  String get plataformaChamada;
+
+  /// No description provided for @plataformaVerLojaModelo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver a loja modelo'**
+  String get plataformaVerLojaModelo;
+
+  /// No description provided for @plataformaCriarLoja.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criar minha loja'**
+  String get plataformaCriarLoja;
+
+  /// No description provided for @lojaNaoEncontradaTitulo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Loja não encontrada'**
+  String get lojaNaoEncontradaTitulo;
+
+  /// No description provided for @lojaNaoEncontradaTexto.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não existe loja aberta em /{slug}. Confira o endereço ou crie a sua.'**
+  String lojaNaoEncontradaTexto(String slug);
+
+  /// No description provided for @lojaNaoEncontradaInicio.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ir para o início'**
+  String get lojaNaoEncontradaInicio;
+
+  /// No description provided for @produtoNaoEncontrado.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este produto não está mais à venda.'**
+  String get produtoNaoEncontrado;
+
+  /// No description provided for @erroAoAbrirLoja.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível abrir a loja agora. Confira a internet e tente de novo.'**
+  String get erroAoAbrirLoja;
+
+  /// No description provided for @tentarDeNovo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tentar de novo'**
+  String get tentarDeNovo;
 }
 
 class _AppLocalizationsDelegate
