@@ -1,7 +1,8 @@
 // Site único (L7): a página da plataforma, quando não há loja para abrir.
 import 'package:app_loja_digital/core/endereco_loja.dart';
 import 'package:app_loja_digital/screens/plataforma/plataforma_app.dart';
-import 'package:app_loja_digital/screens/start_store/start_store_screen.dart';
+import 'package:app_loja_digital/screens/start_store/criar_loja_screen.dart';
+import 'package:app_loja_digital/services/criacao_de_loja.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,6 +22,7 @@ void main() {
     falhou: falhou,
     tentarDeNovoEm: tentarDeNovoEm,
     abrir: abertos.add,
+    criacaoDeLoja: _SemConta(),
   );
 
   testWidgets('raiz: criar a loja ou ver a loja modelo', (tester) async {
@@ -33,7 +35,7 @@ void main() {
 
     await tester.tap(find.text('Criar minha loja'));
     await tester.pumpAndSettle();
-    expect(find.byType(StartStoreScreen), findsOneWidget);
+    expect(find.byType(CriarLojaScreen), findsOneWidget);
   });
 
   testWidgets('loja que não existe: diz o endereço e leva a criar', (
@@ -50,7 +52,7 @@ void main() {
 
     await tester.tap(find.text('Criar minha loja'));
     await tester.pumpAndSettle();
-    expect(find.byType(StartStoreScreen), findsOneWidget);
+    expect(find.byType(CriarLojaScreen), findsOneWidget);
   });
 
   testWidgets('sem internet: tenta de novo no mesmo endereço', (tester) async {
@@ -80,4 +82,13 @@ void main() {
     await tester.tap(find.text('Tentar de novo'));
     expect(abertos, ['/aal#/produto/abc']);
   });
+}
+
+/// "Criar minha loja" sem Firebase: ninguém logado.
+class _SemConta implements CriacaoDeLoja {
+  @override
+  Future<ContaDoLojista?> contaAtual() async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

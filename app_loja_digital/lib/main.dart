@@ -1,6 +1,7 @@
 import 'package:app_loja_digital/screens/chat/chat_screen.dart';
 import 'package:app_loja_digital/models/campaign.dart';
-import 'package:app_loja_digital/screens/start_store/start_store_screen.dart';
+import 'package:app_loja_digital/screens/start_store/criar_loja_screen.dart';
+import 'package:app_loja_digital/screens/start_store/primeiros_passos_screen.dart';
 import 'package:app_loja_digital/screens/notifications/compose_campaign_screen.dart';
 import 'package:app_loja_digital/screens/notifications/notifications_screen.dart';
 import 'package:intl/intl.dart';
@@ -373,8 +374,15 @@ Route<dynamic> _rota(RouteSettings settings) {
       return MaterialPageRoute(builder: (_) => const ChatScreen());
     case '/start_store':
       return MaterialPageRoute(
-        builder: (_) => StartStoreScreen(planId: settings.arguments as String?),
+        builder:
+            (context) => CriarLojaScreen(
+              planId: settings.arguments as String?,
+              // Entrar ou criar conta ali troca a sessão do Firebase.
+              aoTrocarConta: context.read<UserManager>().recarregarDaSessao,
+            ),
       );
+    case '/primeiros_passos':
+      return MaterialPageRoute(builder: (_) => const PrimeirosPassosScreen());
     case '/import_catalog':
       return MaterialPageRoute(builder: (_) => const ImportCatalogScreen());
     case '/suppliers':

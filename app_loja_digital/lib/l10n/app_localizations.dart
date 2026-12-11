@@ -193,6 +193,288 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Tentar de novo'**
   String get tentarDeNovo;
+
+  /// No description provided for @criarLojaTitulo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criar minha loja'**
+  String get criarLojaTitulo;
+
+  /// No description provided for @criarLojaContaTitulo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Primeiro, a sua conta'**
+  String get criarLojaContaTitulo;
+
+  /// No description provided for @criarLojaContaTexto.
+  ///
+  /// In pt, this message translates to:
+  /// **'É com ela que você vai cuidar da loja.'**
+  String get criarLojaContaTexto;
+
+  /// No description provided for @criarLojaSeuNome.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seu nome'**
+  String get criarLojaSeuNome;
+
+  /// No description provided for @criarLojaEmail.
+  ///
+  /// In pt, this message translates to:
+  /// **'E-mail'**
+  String get criarLojaEmail;
+
+  /// No description provided for @criarLojaSenha.
+  ///
+  /// In pt, this message translates to:
+  /// **'Senha'**
+  String get criarLojaSenha;
+
+  /// No description provided for @criarLojaAceite.
+  ///
+  /// In pt, this message translates to:
+  /// **'Li e aceito os termos de uso e a política de privacidade.'**
+  String get criarLojaAceite;
+
+  /// No description provided for @criarLojaVerTermos.
+  ///
+  /// In pt, this message translates to:
+  /// **'Termos de uso'**
+  String get criarLojaVerTermos;
+
+  /// No description provided for @criarLojaVerPrivacidade.
+  ///
+  /// In pt, this message translates to:
+  /// **'Política de privacidade'**
+  String get criarLojaVerPrivacidade;
+
+  /// No description provided for @criarLojaCriarConta.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criar conta'**
+  String get criarLojaCriarConta;
+
+  /// No description provided for @criarLojaJaTenhoConta.
+  ///
+  /// In pt, this message translates to:
+  /// **'Já tenho conta'**
+  String get criarLojaJaTenhoConta;
+
+  /// No description provided for @criarLojaNaoTenhoConta.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ainda não tenho conta'**
+  String get criarLojaNaoTenhoConta;
+
+  /// No description provided for @criarLojaEntrar.
+  ///
+  /// In pt, this message translates to:
+  /// **'Entrar'**
+  String get criarLojaEntrar;
+
+  /// No description provided for @criarLojaConfirmeTitulo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confirme o seu e-mail'**
+  String get criarLojaConfirmeTitulo;
+
+  /// No description provided for @criarLojaConfirmeTexto.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mandamos um link para {email}. Abra o link e volte aqui.'**
+  String criarLojaConfirmeTexto(String email);
+
+  /// No description provided for @criarLojaJaConfirmei.
+  ///
+  /// In pt, this message translates to:
+  /// **'Já confirmei'**
+  String get criarLojaJaConfirmei;
+
+  /// No description provided for @criarLojaReenviar.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reenviar o link'**
+  String get criarLojaReenviar;
+
+  /// No description provided for @criarLojaReenviado.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mandamos o link de novo.'**
+  String get criarLojaReenviado;
+
+  /// No description provided for @criarLojaAindaNaoConfirmado.
+  ///
+  /// In pt, this message translates to:
+  /// **'O e-mail ainda não foi confirmado. Abra o link que mandamos.'**
+  String get criarLojaAindaNaoConfirmado;
+
+  /// No description provided for @criarLojaOutraConta.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar outra conta'**
+  String get criarLojaOutraConta;
+
+  /// No description provided for @criarLojaDadosTitulo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sua loja'**
+  String get criarLojaDadosTitulo;
+
+  /// No description provided for @criarLojaNomeDaLoja.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nome da loja'**
+  String get criarLojaNomeDaLoja;
+
+  /// No description provided for @criarLojaEndereco.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço da loja'**
+  String get criarLojaEndereco;
+
+  /// No description provided for @criarLojaEnderecoComoFica.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sua loja vai ficar em {endereco}'**
+  String criarLojaEnderecoComoFica(String endereco);
+
+  /// No description provided for @criarLojaEnderecoInvalido.
+  ///
+  /// In pt, this message translates to:
+  /// **'Comece com letra e use de 3 a 31 caracteres: letras minúsculas, números e _.'**
+  String get criarLojaEnderecoInvalido;
+
+  /// No description provided for @criarLojaNomeVazio.
+  ///
+  /// In pt, this message translates to:
+  /// **'Dê um nome para a loja.'**
+  String get criarLojaNomeVazio;
+
+  /// No description provided for @criarLojaGratis.
+  ///
+  /// In pt, this message translates to:
+  /// **'Os primeiros {meses} meses são grátis.'**
+  String criarLojaGratis(int meses);
+
+  /// No description provided for @criarLojaPronta.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sua loja está pronta'**
+  String get criarLojaPronta;
+
+  /// No description provided for @criarLojaProntaTexto.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ela já está no ar em {endereco}.'**
+  String criarLojaProntaTexto(String endereco);
+
+  /// No description provided for @criarLojaAbrir.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir minha loja'**
+  String get criarLojaAbrir;
+
+  /// No description provided for @criarLojaInforizzMonta.
+  ///
+  /// In pt, this message translates to:
+  /// **'Prefiro que a InfoRizz monte'**
+  String get criarLojaInforizzMonta;
+
+  /// No description provided for @criarLojaSemInternet.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem conexão. Confira a internet e tente de novo.'**
+  String get criarLojaSemInternet;
+
+  /// No description provided for @criarLojaErroGenerico.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não deu certo agora. Tente de novo em instantes.'**
+  String get criarLojaErroGenerico;
+
+  /// No description provided for @criarLojaEmailEmUso.
+  ///
+  /// In pt, this message translates to:
+  /// **'Já existe conta com este e-mail. Toque em \"Já tenho conta\".'**
+  String get criarLojaEmailEmUso;
+
+  /// No description provided for @criarLojaSenhaFraca.
+  ///
+  /// In pt, this message translates to:
+  /// **'A senha precisa ter pelo menos 6 caracteres.'**
+  String get criarLojaSenhaFraca;
+
+  /// No description provided for @criarLojaEmailInvalido.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confira o e-mail.'**
+  String get criarLojaEmailInvalido;
+
+  /// No description provided for @criarLojaLoginInvalido.
+  ///
+  /// In pt, this message translates to:
+  /// **'E-mail ou senha não conferem.'**
+  String get criarLojaLoginInvalido;
+
+  /// No description provided for @criarLojaMuitasTentativas.
+  ///
+  /// In pt, this message translates to:
+  /// **'Muitas tentativas. Espere um pouco e tente de novo.'**
+  String get criarLojaMuitasTentativas;
+
+  /// No description provided for @primeirosPassosTitulo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Primeiros passos'**
+  String get primeirosPassosTitulo;
+
+  /// No description provided for @primeirosPassosTexto.
+  ///
+  /// In pt, this message translates to:
+  /// **'Três passos e a sua loja está pronta para vender.'**
+  String get primeirosPassosTexto;
+
+  /// No description provided for @primeirosPassosProduto.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cadastrar o primeiro produto'**
+  String get primeirosPassosProduto;
+
+  /// No description provided for @primeirosPassosAparencia.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aparência: cores e logotipo'**
+  String get primeirosPassosAparencia;
+
+  /// No description provided for @primeirosPassosEntrega.
+  ///
+  /// In pt, this message translates to:
+  /// **'Entrega: onde e por quanto'**
+  String get primeirosPassosEntrega;
+
+  /// No description provided for @primeirosPassosVerLoja.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver a minha loja'**
+  String get primeirosPassosVerLoja;
+
+  /// No description provided for @primeirosPassosSoDono.
+  ///
+  /// In pt, this message translates to:
+  /// **'Entre com a conta de quem criou a loja para ver os primeiros passos.'**
+  String get primeirosPassosSoDono;
+
+  /// No description provided for @criarLojaPreenchaEmailSenha.
+  ///
+  /// In pt, this message translates to:
+  /// **'Preencha o e-mail e a senha.'**
+  String get criarLojaPreenchaEmailSenha;
+
+  /// No description provided for @criarLojaDigaSeuNome.
+  ///
+  /// In pt, this message translates to:
+  /// **'Diga o seu nome.'**
+  String get criarLojaDigaSeuNome;
 }
 
 class _AppLocalizationsDelegate

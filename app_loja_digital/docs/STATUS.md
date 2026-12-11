@@ -4,10 +4,33 @@
 > o que já funciona, o que falta e o que só você (Giovanni) precisa fazer.
 > Detalhe técnico completo e checklist por fase: [ARQUITETURA_SAAS.md](ARQUITETURA_SAAS.md).
 
-**Última atualização:** 2026-12-08
+**Última atualização:** 2026-12-10
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
+
+### Rodada 2026-12-10 — "Criar minha loja" cria de verdade (tarefa L8, Opus)
+
+- **Tela nova:** `lib/screens/start_store/criar_loja_screen.dart` (rota
+  `/start_store` e o botão da página da plataforma). Etapas: conta (criar ou
+  entrar, com aceite dos termos) → confirmar o e-mail ("Já confirmei",
+  "Reenviar o link", "Usar outra conta") → nome e endereço (o endereço segue
+  o nome até a pessoa mexer; `lib/core/sugestao_de_endereco.dart`, mesmo
+  formato do servidor) → a `criarLoja` cria → abre `/<slug>#/primeiros_passos`.
+- **Serviço:** `lib/services/criacao_de_loja.dart` (Auth, perfil
+  `users/{uid}` com `storeId` vazio e o aceite, callable `criarLoja` em
+  `southamerica-east1`). Recusa do servidor mostra a frase dele (endereço
+  ocupado/reservado debaixo do campo); sem rede, frase de "sem conexão";
+  nunca a mensagem técnica. Um pedido por vez (toque duplo não repete).
+- **Primeiros passos:** `/primeiros_passos` (abre por link, como os
+  documentos legais): produto, aparência e entrega, só para o dono.
+- **WhatsApp:** o formulário antigo continua em "Prefiro que a InfoRizz monte".
+- **Pacote novo:** `cloud_functions` 6.0.1 (a mesma geração do Firebase do
+  app; a última versão puxava 16 pacotes para cima).
+- **Para funcionar no ar falta o dono publicar** a função e as regras (L6,
+  L12): `firebase deploy --only functions,firestore:rules --project loja-digital-ju0714`,
+  e o site único (L9). Testes: `test/criar_loja_screen_test.dart`,
+  `test/sugestao_de_endereco_test.dart`.
 
 ### Rodada 2026-12-08 (tarde) — o site abre a loja pelo endereço (tarefa L7, Fable)
 

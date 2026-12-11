@@ -1,8 +1,9 @@
+import 'package:app_loja_digital/core/abrir_na_mesma_aba.dart';
 import 'package:app_loja_digital/core/endereco_loja.dart';
 import 'package:app_loja_digital/l10n/app_localizations.dart';
-import 'package:app_loja_digital/screens/start_store/start_store_screen.dart';
+import 'package:app_loja_digital/screens/start_store/criar_loja_screen.dart';
+import 'package:app_loja_digital/services/criacao_de_loja.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Loja de exemplo da plataforma (dono, 08/12: a AAL, Always About Love).
 const String slugDaLojaModelo = 'aal';
@@ -11,9 +12,7 @@ const String slugDaLojaModelo = 'aal';
 /// No site, troca a página inteira (a loja é escolhida ao carregar).
 typedef AbrirEndereco = void Function(String caminho);
 
-void _abrirNaMesmaAba(String caminho) {
-  launchUrl(Uri.base.resolve(caminho), webOnlyWindowName: '_self');
-}
+void _abrirNaMesmaAba(String caminho) => abrirNaMesmaAba(caminho);
 
 /// O site único quando não há loja para abrir: a raiz da plataforma, a loja
 /// que não existe, ou a falha ao ler a loja. App pequeno, sem os gerentes
@@ -26,6 +25,7 @@ class PlataformaApp extends StatelessWidget {
     this.falhou = false,
     this.tentarDeNovoEm,
     this.abrir = _abrirNaMesmaAba,
+    this.criacaoDeLoja,
   });
 
   final AberturaDoSite abertura;
@@ -40,6 +40,9 @@ class PlataformaApp extends StatelessWidget {
   final String? tentarDeNovoEm;
 
   final AbrirEndereco abrir;
+
+  /// "Criar minha loja". Sem valor: o Firebase de verdade (teste passa outro).
+  final CriacaoDeLoja? criacaoDeLoja;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +59,7 @@ class PlataformaApp extends StatelessWidget {
         falhou: falhou,
         tentarDeNovoEm: tentarDeNovoEm ?? '/${slug ?? ''}',
         abrir: abrir,
+        criacaoDeLoja: criacaoDeLoja,
       ),
     );
   }
@@ -68,6 +72,7 @@ class _PaginaDaPlataforma extends StatelessWidget {
     required this.falhou,
     required this.tentarDeNovoEm,
     required this.abrir,
+    required this.criacaoDeLoja,
   });
 
   final AberturaDoSite abertura;
@@ -75,6 +80,7 @@ class _PaginaDaPlataforma extends StatelessWidget {
   final bool falhou;
   final String tentarDeNovoEm;
   final AbrirEndereco abrir;
+  final CriacaoDeLoja? criacaoDeLoja;
 
   @override
   Widget build(BuildContext context) {
@@ -163,8 +169,10 @@ class _PaginaDaPlataforma extends StatelessWidget {
   }
 
   void _criarLoja(BuildContext context) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const StartStoreScreen()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CriarLojaScreen(servico: criacaoDeLoja, abrir: abrir),
+      ),
+    );
   }
 }

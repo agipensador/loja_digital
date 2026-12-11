@@ -209,6 +209,25 @@ class UserManager extends ChangeNotifier {
 
   bool get emailVerified => _firebaseUser?.emailVerified ?? false;
 
+  /// A sessão do Firebase mudou fora do login da loja ("Criar minha loja",
+  /// L8): esquece a conta anterior e carrega a que está no aparelho, com a
+  /// mesma trava da sessão restaurada (conta de outra loja fica de fora).
+  Future<void> recarregarDaSessao() async {
+    user = null;
+    _firebaseUser = null;
+    _listenToStaff(null);
+    if (auth.currentUser == null) {
+      notifyListeners();
+      return;
+    }
+    try {
+      await _loadCurrentUser(restaurando: true);
+    } catch (e) {
+      debugPrint('Não deu para reler a sessão: $e');
+      notifyListeners();
+    }
+  }
+
   Future<void> sendPasswordReset(
     String email, {
     required Function() onSuccess,
