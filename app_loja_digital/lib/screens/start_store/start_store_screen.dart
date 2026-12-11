@@ -94,12 +94,12 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
   }
 
   void _toggleColor(BrandColor c) => setState(() {
-        if (_colors.contains(c)) {
-          _colors.remove(c);
-        } else if (_colors.length < 3) {
-          _colors.add(c);
-        }
-      });
+    if (_colors.contains(c)) {
+      _colors.remove(c);
+    } else if (_colors.length < 3) {
+      _colors.add(c);
+    }
+  });
 
   Future<void> _send() async {
     final text = StartStoreScreen.message(
@@ -113,8 +113,10 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
       hasCatalog: _hasCatalog,
       hasMercadoPago: _hasMp,
     );
-    await launchUrl(Uri.parse(PlatformContact.support(text)),
-        mode: LaunchMode.externalApplication);
+    await launchUrl(
+      Uri.parse(PlatformContact.support(text)),
+      mode: LaunchMode.externalApplication,
+    );
   }
 
   @override
@@ -131,16 +133,20 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
                 side: BorderSide(
-                    color: p.id == _plan.id
-                        ? theme.colorScheme.primary
-                        : Colors.transparent,
-                    width: 2),
+                  color:
+                      p.id == _plan.id
+                          ? theme.colorScheme.primary
+                          : Colors.transparent,
+                  width: 2,
+                ),
               ),
               child: ListTile(
                 onTap: () => setState(() => _plan = p),
-                leading: Icon(p.id == _plan.id
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_off),
+                leading: Icon(
+                  p.id == _plan.id
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                ),
                 title: Text('${p.name}: ${Br.money(p.price)}/mês'),
                 subtitle: Text(p.description),
               ),
@@ -194,9 +200,10 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
                         CircleAvatar(
                           radius: 22,
                           backgroundColor: c.color,
-                          child: _colors.contains(c)
-                              ? const Icon(Icons.check, color: Colors.white)
-                              : null,
+                          child:
+                              _colors.contains(c)
+                                  ? const Icon(Icons.check, color: Colors.white)
+                                  : null,
                         ),
                         const SizedBox(height: 2),
                         Text(c.name, style: const TextStyle(fontSize: 11)),
@@ -219,7 +226,7 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
             value: _hasLogo,
             onChanged: (v) => setState(() => _hasLogo = v ?? false),
             title: const Text('Logotipo'),
-            subtitle: const Text('Vira o ícone do app no celular e no site'),
+            subtitle: const Text('Aparece no site da loja'),
           ),
           CheckboxListTile(
             value: _hasCatalog,

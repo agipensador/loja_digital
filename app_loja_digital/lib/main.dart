@@ -13,6 +13,8 @@ import 'package:app_loja_digital/services/usage_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:app_loja_digital/services/criacao_de_loja.dart';
 import 'package:app_loja_digital/models/supplier.dart';
 import 'package:app_loja_digital/screens/suppliers/restock_screen.dart';
 import 'package:app_loja_digital/screens/suppliers/suppliers_screen.dart';
@@ -79,11 +81,33 @@ void main() async {
 
   // Teste local sem tocar no Firebase real:
   // firebase emulators:start  +  flutter run --dart-define=USE_EMULATORS=true
+  // Celular de verdade no cabo: some --dart-define=EMULATORS_VIA_ADB=true e
+  // rode adb reverse tcp:<porta> tcp:<porta> para 8080, 9099, 9199 e 5001.
+  // (Sem isso o Android troca localhost por 10.0.2.2, que só existe no
+  // emulador de celular.) Passo a passo: docs/STATUS.md.
   const useEmulators = bool.fromEnvironment('USE_EMULATORS');
   if (useEmulators) {
-    FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
-    await fb.FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
-    await FirebaseStorage.instance.useStorageEmulator('localhost', 9199);
+    const mapear = !bool.fromEnvironment('EMULATORS_VIA_ADB');
+    FirebaseFirestore.instance.useFirestoreEmulator(
+      'localhost',
+      8080,
+      automaticHostMapping: mapear,
+    );
+    await fb.FirebaseAuth.instance.useAuthEmulator(
+      'localhost',
+      9099,
+      automaticHostMapping: mapear,
+    );
+    await FirebaseStorage.instance.useStorageEmulator(
+      'localhost',
+      9199,
+      automaticHostMapping: mapear,
+    );
+    // As funções (criarLoja…) também: sem isto, o teste no emulador chamaria
+    // as do projeto real.
+    FirebaseFunctions.instanceFor(
+      region: regiaoDasFuncoes,
+    ).useFunctionsEmulator('localhost', 5001, automaticHostMapping: mapear);
   }
 
   // E-mails do Firebase (confirmar e-mail, trocar senha) em português.

@@ -301,6 +301,10 @@ class SubscriptionScreen extends StatelessWidget {
                             ),
                   ),
                 ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
+                child: Text(PlanCatalog.appProprioEmBreve),
+              ),
             ],
           );
         },

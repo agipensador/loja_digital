@@ -96,17 +96,21 @@ class Plan {
     for (var i = 0; i < steps.length; i++) {
       final s = steps[i];
       final isLast = i == steps.length - 1;
-      parts.add(isLast
-          ? '${money(s.price)}/$cycleLabel a partir do mês ${s.fromCycle + 1}'
-          : '${money(s.price)} nos meses ${s.fromCycle + 1}–'
-              '${steps[i + 1].fromCycle}');
+      parts.add(
+        isLast
+            ? '${money(s.price)}/$cycleLabel a partir do mês ${s.fromCycle + 1}'
+            : '${money(s.price)} nos meses ${s.fromCycle + 1}–'
+                '${steps[i + 1].fromCycle}',
+      );
     }
     return parts.join(' · ');
   }
 
   /// Quanto um pagamento estende a assinatura.
   Duration get cycleDuration =>
-      cycle == PlanCycle.monthly ? const Duration(days: 30) : const Duration(days: 365);
+      cycle == PlanCycle.monthly
+          ? const Duration(days: 30)
+          : const Duration(days: 365);
 }
 
 class PlanCatalog {
@@ -119,7 +123,7 @@ class PlanCatalog {
     name: 'Loja única',
     steps: [PriceStep(0, 29.90)],
     maxLocations: 1,
-    description: 'Sua loja com app e site próprios, 1 unidade física.',
+    description: 'Sua loja num site com endereço próprio, 1 unidade física.',
   );
 
   static const Plan multilojas = Plan(
@@ -149,6 +153,12 @@ class PlanCatalog {
   );
 
   static const List<Plan> all = [unica, multilojas, multilojasPlus];
+
+  /// Onde os planos aparecem (dono, 08/12): a Loja única é site; o app
+  /// com a marca da loja será de um plano mais alto, ainda sem preço
+  /// (ficha LOJA-app-por-loja).
+  static const String appProprioEmBreve =
+      'App próprio da loja: em breve, no plano com app.';
 
   /// Plano mínimo para ter [locations] unidades (null = acima do limite).
   static Plan? forLocations(int locations) {
@@ -180,9 +190,10 @@ class ServiceFeeConfig {
     if (map == null) return const ServiceFeeConfig();
     return ServiceFeeConfig(
       amount: (map['amount'] ?? PlatformBilling.serviceFee) as num,
-      paidBy: map['paidBy'] == 'customer'
-          ? ServiceFeePayer.customer
-          : ServiceFeePayer.store,
+      paidBy:
+          map['paidBy'] == 'customer'
+              ? ServiceFeePayer.customer
+              : ServiceFeePayer.store,
     );
   }
 
@@ -190,13 +201,9 @@ class ServiceFeeConfig {
   final ServiceFeePayer paidBy;
 
   /// Quanto o consumidor paga de taxa no checkout (0 quando a loja absorve).
-  num get chargedToCustomer =>
-      paidBy == ServiceFeePayer.customer ? amount : 0;
+  num get chargedToCustomer => paidBy == ServiceFeePayer.customer ? amount : 0;
 
-  Map<String, dynamic> toMap() => {
-        'amount': amount,
-        'paidBy': paidBy.name,
-      };
+  Map<String, dynamic> toMap() => {'amount': amount, 'paidBy': paidBy.name};
 }
 
 /// Uso do mês comparado ao incluído no plano, e a cobrança extra.
@@ -260,26 +267,27 @@ enum BillingPeriod { monthly, semester, annual }
 
 extension BillingPeriodInfo on BillingPeriod {
   int get months => switch (this) {
-        BillingPeriod.monthly => 1,
-        BillingPeriod.semester => 6,
-        BillingPeriod.annual => 12,
-      };
+    BillingPeriod.monthly => 1,
+    BillingPeriod.semester => 6,
+    BillingPeriod.annual => 12,
+  };
 
   num get discount => switch (this) {
-        BillingPeriod.monthly => 0,
-        BillingPeriod.semester => 0.10,
-        BillingPeriod.annual => 0.15,
-      };
+    BillingPeriod.monthly => 0,
+    BillingPeriod.semester => 0.10,
+    BillingPeriod.annual => 0.15,
+  };
 
   String get label => switch (this) {
-        BillingPeriod.monthly => 'Mensal',
-        BillingPeriod.semester => '6 meses (-10%)',
-        BillingPeriod.annual => '12 meses (-15%)',
-      };
+    BillingPeriod.monthly => 'Mensal',
+    BillingPeriod.semester => '6 meses (-10%)',
+    BillingPeriod.annual => '12 meses (-15%)',
+  };
 
   static BillingPeriod parse(String? name) => BillingPeriod.values.firstWhere(
-      (p) => p.name == name,
-      orElse: () => BillingPeriod.monthly);
+    (p) => p.name == name,
+    orElse: () => BillingPeriod.monthly,
+  );
 }
 
 extension PlanPeriodPrice on Plan {

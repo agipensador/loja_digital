@@ -220,8 +220,9 @@ class Chatbot {
           '• ${p.name} (${p.maxLocations == 1 ? '1 unidade' : 'até ${p.maxLocations} unidades'}): '
           '${Br.money(p.price)}/mês',
     );
-    return 'Planos (app Android + iPhone + site com a sua marca):\n'
+    return 'Planos (site com a sua marca, num endereço só seu):\n'
         '${lines.join('\n')}\n\n'
+        '• ${PlanCatalog.appProprioEmBreve}\n'
         '• ${PlatformBilling.trialDays ~/ 30} meses grátis para começar.\n'
         '• Pagando 6 meses: 10% de desconto. 12 meses: 15%.\n'
         '• Taxa de ${Br.money(PlatformBilling.serviceFee)} por pedido pago '
@@ -879,7 +880,7 @@ class Chatbot {
       id: 'p_o_que_e',
       audience: ChatAudience.prospect,
       category: 'Sua loja',
-      question: 'O que é a loja com app próprio?',
+      question: 'Como é a loja da Inforizz?',
       keywords: [
         'o que e',
         'como funciona',
@@ -889,10 +890,11 @@ class Chatbot {
       ],
       answer:
           (c) => const ChatAnswer(
-            'Sua loja ganha um app com a sua marca no Android e no iPhone, e um '
-            'site. Seus clientes compram, pagam com Pix ou cartão (o dinheiro cai '
-            'na sua conta Mercado Pago) e escolhem entrega ou retirada. Você '
-            'controla produtos, estoque, entregas e equipe pelo próprio app.',
+            'Sua loja ganha um site com a sua marca, num endereço só seu. Seus '
+            'clientes compram, pagam com Pix ou cartão (o dinheiro cai na sua '
+            'conta Mercado Pago) e escolhem entrega ou retirada. Você controla '
+            'produtos, estoque, entregas e equipe pela própria loja. App próprio '
+            'no Android e no iPhone: em breve, no plano com app.',
             related: ['p_precos', 'p_comecar'],
           ),
     ),
@@ -952,8 +954,8 @@ class Chatbot {
           (c) => const ChatAnswer(
             'Pelo WhatsApp:\n'
             '• nome da loja e cidade(s);\n'
-            '• logotipo (PNG ou JPG, de preferência quadrado). Ele vira o ícone '
-            'do app;\n'
+            '• logotipo (PNG ou JPG, de preferência quadrado). Ele aparece no '
+            'site da loja;\n'
             '• cores da marca (código como #E53935 ou só "vermelho e '
             'branco");\n'
             '• produtos em planilha (Excel, Google Planilhas, CSV ou JSON), se '
@@ -972,10 +974,9 @@ class Chatbot {
       keywords: ['prazo', 'quanto tempo', 'quando fica pronto', 'demora'],
       answer:
           (c) => const ChatAnswer(
-            'O site fica pronto em até 2 dias úteis depois de recebermos o '
-            'material. O app Android costuma ser aprovado pelo Google em 1 a 7 '
-            'dias, e o iPhone depende da revisão da Apple (geralmente 1 a 3 '
-            'dias, depois que a conta estiver pronta).',
+            'Criando você mesmo, a loja fica pronta na hora. Se a Inforizz '
+            'montar, o site fica pronto em até 2 dias úteis depois de '
+            'recebermos o material. App próprio: em breve, no plano com app.',
           ),
     ),
     ChatIntent(
@@ -1006,8 +1007,8 @@ class Chatbot {
       answer:
           (c) => const ChatAnswer(
             'A Inforizz desenvolve apps como o Jesus.ai e o App do Chaveiro, que '
-            'estão nas lojas Google Play e App Store. A loja com app próprio usa '
-            'a mesma equipe e tecnologia.',
+            'estão nas lojas Google Play e App Store. A sua loja usa a mesma '
+            'equipe e tecnologia.',
           ),
     ),
   ];

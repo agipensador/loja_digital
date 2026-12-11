@@ -4,10 +4,45 @@
 > o que já funciona, o que falta e o que só você (Giovanni) precisa fazer.
 > Detalhe técnico completo e checklist por fase: [ARQUITETURA_SAAS.md](ARQUITETURA_SAAS.md).
 
-**Última atualização:** 2026-12-10
+**Última atualização:** 2026-12-11
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
+
+### Rodada 2026-12-11 — textos dos planos: a Loja única é site (tarefa L14, Opus)
+
+- **Textos:** a Loja única passa a ser "Sua loja num site com endereço
+  próprio"; a linha "App próprio da loja: em breve, no plano com app."
+  (`PlanCatalog.appProprioEmBreve`) aparece embaixo dos planos na
+  Assinatura e na resposta de preços do atendimento. As respostas para quem
+  quer abrir loja (o que é, o que enviar, prazo, exemplos) e a saudação da
+  plataforma não prometem mais app. Preços e limites não mudaram
+  (`test/textos_dos_planos_test.dart`).
+- **Fica para o dono:** os Termos (§10 "Publicação dos apps", em
+  `lib/screens/legal/legal_screen.dart`) ainda dizem que a Inforizz publica
+  o app da loja no Google Play e na App Store. Termo é texto jurídico com
+  versão; não mudou aqui.
+- **Testar no celular com os emuladores** (Moto E, sem tocar no Firebase real):
+  1. `firebase emulators:start --only auth,firestore,functions,storage`
+     (com Java 17, use o `firebase` 13 de `test_rules/node_modules/.bin/`;
+     neste PC as funções levam ~14 s para carregar: antes, defina
+     `FUNCTIONS_DISCOVERY_TIMEOUT=90`);
+  2. `adb reverse tcp:8080 tcp:8080` e o mesmo para 9099, 9199 e 5001;
+  3. `flutter run --dart-define=USE_EMULATORS=true --dart-define=EMULATORS_VIA_ADB=true`.
+  O build de debug libera HTTP simples só para `localhost`, `127.0.0.1` e
+  `10.0.2.2` (`android/app/src/debug/res/xml/rede_de_teste.xml`); o de
+  release não. Com `USE_EMULATORS`, as funções (`criarLoja`) também vão ao
+  emulador.
+- **Conferido no Moto E (11/12), tudo no emulador:** dona entra; "Publicar
+  no A2" liga um produto → a `enviarOfertaAoA2` envia a um A2 falso local
+  (chave no cabeçalho, nunca no log; gravar a situação não reenvia);
+  desligar envia a retirada. No navegador (site único): "Criar minha loja"
+  recusa `loja_ju` (ocupado) e `admin` (reservado), cria `teste_dono` e a
+  dona vê os três primeiros passos. Na Assinatura, os textos novos.
+- **Limite do teste na web:** com o login no emulador, recarregar a página
+  perde a sessão (acontece até na raiz, sem loja). Por isso, depois de
+  criar, a loja nova pede para entrar de novo. Com o Firebase de verdade, a
+  sessão fica salva no navegador; conferir no primeiro teste publicado (L9 §7).
 
 ### Rodada 2026-12-11 — o servidor envia a oferta ao A2 (tarefa L3, Opus)
 
