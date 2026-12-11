@@ -9,6 +9,19 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-11 — o servidor envia a oferta ao A2 (tarefa L3, Opus)
+
+- **Função nova:** `enviarOfertaAoA2` (`functions/src/a2/`), gatilho em
+  `a2_offers/{id}`: criada ou alterada vai ao A2 com a chave da loja e o
+  endereço do produto no site único; apagada vai como retirada. Grava
+  `a2Sync {estado, erro, em, tentativas}` sem entrar em laço; rede caindo:
+  5 tentativas com espera crescente; 400, 403 e 409 não repetem; loja
+  desativada não envia.
+- **Chave:** `platform_secrets/a2/stores/{storeId}`, regra `false` para todo
+  aparelho (testada). URL do A2: `A2_OFFER_INGEST_URL` da função.
+- **Nada publicado.** O que o dono configura e publica: `docs/A2_INTEGRACAO.md` §9.
+  A tela ainda lê uma vez e mostra o "10" fixo: isso é a L10.
+
 ### Rodada 2026-12-10 — build e Hosting do site único (tarefa L9, Opus)
 
 - **Build:** `dart run tool/build_web.dart plataforma` → `build/web_plataforma`,
