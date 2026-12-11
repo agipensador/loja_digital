@@ -1,3 +1,4 @@
+import 'package:app_loja_digital/core/endereco_loja.dart';
 import 'package:app_loja_digital/helpers/br_format.dart';
 import 'package:app_loja_digital/common/location_availability.dart';
 import 'package:app_loja_digital/common/stock_badge.dart';
@@ -19,8 +20,10 @@ class ProductGridTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
       child: InkWell(
-        onTap: () =>
-            Navigator.of(context).pushNamed('/product', arguments: product),
+        onTap:
+            () => Navigator.of(
+              context,
+            ).pushNamed(rotaDoProduto(product.id!), arguments: product),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -28,14 +31,8 @@ class ProductGridTile extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  StoreImage(
-                    product.coverThumb,
-                  ),
-                  Positioned(
-                    top: 6,
-                    left: 6,
-                    child: StockBadge(product),
-                  ),
+                  StoreImage(product.coverThumb),
+                  Positioned(top: 6, left: 6, child: StockBadge(product)),
                 ],
               ),
             ),
@@ -49,15 +46,18 @@ class ProductGridTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w600),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     Br.money(product.basePrice),
                     style: TextStyle(
-                        color: primaryColor,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold),
+                      color: primaryColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   LocationAvailability(product, compact: true),
                 ],

@@ -10,5 +10,16 @@
   "chatTitle": "Atendimento",
   "chatGreeting": "Olá! Sou o assistente da {store}. Como posso ajudar?",
   "@chatGreeting": { "placeholders": { "store": { "type": "String" } } },
-  "notificationsTitle": "Notificações"
+  "notificationsTitle": "Notificações",
+  "plataformaNome": "InfoRizz Lojas",
+  "plataformaChamada": "Sua loja online, com estoque, pedidos e equipe, num endereço só seu.",
+  "plataformaVerLojaModelo": "Ver a loja modelo",
+  "plataformaCriarLoja": "Criar minha loja",
+  "lojaNaoEncontradaTitulo": "Loja não encontrada",
+  "lojaNaoEncontradaTexto": "Não existe loja aberta em /{slug}. Confira o endereço ou crie a sua.",
+  "@lojaNaoEncontradaTexto": {"placeholders":{"slug":{"type":"String"}}},
+  "lojaNaoEncontradaInicio": "Ir para o início",
+  "produtoNaoEncontrado": "Este produto não está mais à venda.",
+  "erroAoAbrirLoja": "Não foi possível abrir a loja agora. Confira a internet e tente de novo.",
+  "tentarDeNovo": "Tentar de novo"
 }

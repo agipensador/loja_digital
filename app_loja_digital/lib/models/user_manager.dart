@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:app_loja_digital/core/endereco_loja.dart';
 import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
@@ -12,7 +13,7 @@ import 'package:firebase_auth/firebase_auth.dart' as fb;
 
 class UserManager extends ChangeNotifier {
   UserManager() {
-    _loadCurrentUser();
+    _loadCurrentUser(restaurando: true);
     _listenToStoreRoles();
   }
 
@@ -73,27 +74,36 @@ class UserManager extends ChangeNotifier {
   }
 
   void _listenToStoreRoles() {
-    _rolesSub = Tenant.storeRef.snapshots().listen((snap) {
-      final data = snap.data() ?? <String, dynamic>{};
-      _masters = List<String>.from(data['masters'] as List<dynamic>? ?? []);
-      user?.admin = adminEnabled;
-      notifyListeners();
-    }, onError: (Object e) {
-      debugPrint('Erro ao ouvir papéis da loja: $e');
-    });
+    _rolesSub = Tenant.storeRef.snapshots().listen(
+      (snap) {
+        final data = snap.data() ?? <String, dynamic>{};
+        _masters = List<String>.from(data['masters'] as List<dynamic>? ?? []);
+        user?.admin = adminEnabled;
+        notifyListeners();
+      },
+      onError: (Object e) {
+        debugPrint('Erro ao ouvir papéis da loja: $e');
+      },
+    );
   }
 
   void _listenToStaff(String? uid) {
     _staffSub?.cancel();
     _staff = null;
     if (uid == null) return;
-    _staffSub = Tenant.col('staff').doc(uid).snapshots().listen((snap) {
-      _staff = snap.exists ? StaffMember.fromDocument(snap) : null;
-      user?.admin = adminEnabled;
-      notifyListeners();
-    }, onError: (Object e) {
-      debugPrint('Erro ao ouvir permissões: $e');
-    });
+    _staffSub = Tenant.col('staff')
+        .doc(uid)
+        .snapshots()
+        .listen(
+          (snap) {
+            _staff = snap.exists ? StaffMember.fromDocument(snap) : null;
+            user?.admin = adminEnabled;
+            notifyListeners();
+          },
+          onError: (Object e) {
+            debugPrint('Erro ao ouvir permissões: $e');
+          },
+        );
   }
 
   Future<void> signIn(
@@ -104,13 +114,16 @@ class UserManager extends ChangeNotifier {
     loading = true;
     try {
       final fb.UserCredential result = await auth.signInWithEmailAndPassword(
-          email: user.email, password: user.password);
+        email: user.email,
+        password: user.password,
+      );
 
       // Carrega o perfil salvo (não sobrescreve o nome com o form de login).
       final loaded = await _loadCurrentUser(firebaseUser: result.user);
 
       // Conta bloqueada pelo painel da plataforma.
-      final blocked = result.user != null &&
+      final blocked =
+          result.user != null &&
           (await firestore.doc('users/${result.user!.uid}').get())
                   .data()?['blocked'] ==
               true;
@@ -120,9 +133,14 @@ class UserManager extends ChangeNotifier {
         _firebaseUser = null;
         onFail('Esta conta está bloqueada. Fale com a loja.');
       } else
-      // Cada cliente pertence SOMENTE à loja onde se cadastrou.
-      if (loaded != null && loaded.storeId.isNotEmpty &&
-          loaded.storeId != Tenant.storeId) {
+      // Cada cliente pertence SOMENTE à loja onde se cadastrou (a equipe da
+      // loja aberta entra mesmo com conta feita em outra).
+      if (loaded != null &&
+          contaDeOutraLoja(
+            loaded.storeId,
+            Tenant.storeId,
+            daEquipe: await _daEquipeDaLoja(result.user!.uid),
+          )) {
         await auth.signOut();
         this.user = null;
         _firebaseUser = null;
@@ -150,10 +168,11 @@ class UserManager extends ChangeNotifier {
   }) async {
     loading = true;
     try {
-      final fb.UserCredential result = await auth.createUserWithEmailAndPassword(
-        email: user.email,
-        password: user.password,
-      );
+      final fb.UserCredential result = await auth
+          .createUserWithEmailAndPassword(
+            email: user.email,
+            password: user.password,
+          );
 
       user.id = result.user!.uid;
       user.storeId = Tenant.storeId; // cliente nasce vinculado a esta loja
@@ -235,14 +254,18 @@ class UserManager extends ChangeNotifier {
     final fb.User? current = _firebaseUser;
     if (current == null || current.email == null) return;
     if (masterEnabled) {
-      onFail('Donos da loja não excluem a conta por aqui. Use '
-          '"Encerrar loja" — a plataforma cuida do encerramento.');
+      onFail(
+        'Donos da loja não excluem a conta por aqui. Use '
+        '"Encerrar loja" — a plataforma cuida do encerramento.',
+      );
       return;
     }
     try {
       await current.reauthenticateWithCredential(
         fb.EmailAuthProvider.credential(
-            email: current.email!, password: password),
+          email: current.email!,
+          password: password,
+        ),
       );
       if (_staff != null) await _staff!.ref.delete();
       final userRef = firestore.collection('users').doc(current.uid);
@@ -270,13 +293,43 @@ class UserManager extends ChangeNotifier {
     }
   }
 
-  Future<app.User?> _loadCurrentUser({fb.User? firebaseUser}) async {
+  /// Dono (`masters`) ou funcionário (`staff/{uid}`) da loja aberta.
+  Future<bool> _daEquipeDaLoja(String uid) async {
+    try {
+      final loja = await Tenant.storeRef.get();
+      final masters = (loja.data()?['masters'] as List<dynamic>?) ?? const [];
+      if (masters.contains(uid)) return true;
+      return (await Tenant.col('staff').doc(uid).get()).exists;
+    } catch (e) {
+      debugPrint('Erro ao conferir a equipe da loja: $e');
+      return false;
+    }
+  }
+
+  /// [restaurando]: sessão salva no navegador, aberta sem passar pelo login.
+  Future<app.User?> _loadCurrentUser({
+    fb.User? firebaseUser,
+    bool restaurando = false,
+  }) async {
     final fb.User? currentUser = firebaseUser ?? auth.currentUser;
     if (currentUser == null) return null;
 
     final DocumentSnapshot<Map<String, dynamic>> docUser =
         await firestore.collection('users').doc(currentUser.uid).get();
-    user = app.User.fromDocument(docUser);
+    final loaded = app.User.fromDocument(docUser);
+    // Site único (L7): a sessão do navegador vale para todas as lojas do
+    // endereço. Conta de outra loja aqui fica de fora (sem sair dela: na
+    // loja dela, continua entrando). O login já recusa com a mesma regra.
+    if (restaurando &&
+        contaDeOutraLoja(
+          loaded.storeId,
+          Tenant.storeId,
+          daEquipe: await _daEquipeDaLoja(currentUser.uid),
+        )) {
+      notifyListeners();
+      return null;
+    }
+    user = loaded;
     _firebaseUser = currentUser;
     _listenToStaff(currentUser.uid);
     await _claimPendingOwnership(currentUser);
@@ -319,8 +372,7 @@ class UserManager extends ChangeNotifier {
     if (user == null) return;
     final snap = await Tenant.storeRef.get();
     final data = snap.data();
-    final masters =
-        List<String>.from(data?['masters'] as List<dynamic>? ?? []);
+    final masters = List<String>.from(data?['masters'] as List<dynamic>? ?? []);
 
     if (!snap.exists || masters.isEmpty) {
       await Tenant.storeRef.set({
@@ -333,7 +385,8 @@ class UserManager extends ChangeNotifier {
         'subscription': {
           'startedAt': Timestamp.now(),
           'trialEndsAt': Timestamp.fromDate(
-              DateTime.now().add(const Duration(days: PlatformBilling.trialDays))),
+            DateTime.now().add(const Duration(days: PlatformBilling.trialDays)),
+          ),
           'paidUntil': null,
           'lastPaymentAt': null,
           'lastPaymentMethod': '',

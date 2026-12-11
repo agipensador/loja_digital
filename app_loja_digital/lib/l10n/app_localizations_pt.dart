@@ -30,4 +30,38 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get notificationsTitle => 'Notificações';
+
+  @override
+  String get plataformaNome => 'InfoRizz Lojas';
+
+  @override
+  String get plataformaChamada =>
+      'Sua loja online, com estoque, pedidos e equipe, num endereço só seu.';
+
+  @override
+  String get plataformaVerLojaModelo => 'Ver a loja modelo';
+
+  @override
+  String get plataformaCriarLoja => 'Criar minha loja';
+
+  @override
+  String get lojaNaoEncontradaTitulo => 'Loja não encontrada';
+
+  @override
+  String lojaNaoEncontradaTexto(String slug) {
+    return 'Não existe loja aberta em /$slug. Confira o endereço ou crie a sua.';
+  }
+
+  @override
+  String get lojaNaoEncontradaInicio => 'Ir para o início';
+
+  @override
+  String get produtoNaoEncontrado => 'Este produto não está mais à venda.';
+
+  @override
+  String get erroAoAbrirLoja =>
+      'Não foi possível abrir a loja agora. Confira a internet e tente de novo.';
+
+  @override
+  String get tentarDeNovo => 'Tentar de novo';
 }
