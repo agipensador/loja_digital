@@ -32,6 +32,8 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   archive: ^4.3.0
+  cloud_functions: ^6.0.1
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

@@ -55,7 +55,13 @@ String? idDaRotaDoProduto(String? rota) {
 }
 
 /// Telas que abrem por link sem precisar de nada da tela anterior.
-const Set<String> rotasDeLink = {'/terms', '/privacy', '/store_terms'};
+/// `/primeiros_passos`: onde a loja recém-criada abre (L8).
+const Set<String> rotasDeLink = {
+  '/terms',
+  '/privacy',
+  '/store_terms',
+  '/primeiros_passos',
+};
 
 /// As rotas da pilha inicial para o endereço [rota] (parte do `#`).
 ///
@@ -79,3 +85,9 @@ bool contaDeOutraLoja(
   String lojaAtual, {
   bool daEquipe = false,
 }) => !daEquipe && lojaDaConta.isNotEmpty && lojaDaConta != lojaAtual;
+
+/// Se ir de [atual] para [alvo] precisa recarregar além de trocar o endereço:
+/// mesmo caminho e mesma busca (só o `#` muda, ou nada muda). O navegador
+/// não recarrega nesse caso, e a loja só é escolhida ao carregar (L8).
+bool precisaRecarregar(Uri atual, Uri alvo) =>
+    atual.path == alvo.path && atual.query == alvo.query;

@@ -87,6 +87,8 @@ void main() {
 
     test('documento legal abre por link', () {
       expect(pilhaInicial('/terms'), ['/', '/terms']);
+      // A loja recém-criada abre nos primeiros passos (L8).
+      expect(pilhaInicial('/primeiros_passos'), ['/', '/primeiros_passos']);
     });
 
     test('o resto cai na inicial, sem duas telas iniciais', () {
@@ -97,6 +99,26 @@ void main() {
       expect(pilhaInicial('/produto/'), ['/']);
       expect(pilhaInicial('/produto/a/b'), ['/']);
       expect(pilhaInicial('/xyz'), ['/']);
+    });
+  });
+
+  group('abrir na mesma aba', () {
+    final aqui = Uri.parse('https://lojas.inforizz.com/doces');
+
+    test('só o # muda: precisa recarregar (a loja nova abre ao carregar)', () {
+      expect(
+        precisaRecarregar(aqui, aqui.resolve('/doces#/primeiros_passos')),
+        isTrue,
+      );
+      expect(precisaRecarregar(aqui, aqui), isTrue);
+    });
+
+    test('outro caminho: trocar o endereço já recarrega', () {
+      expect(precisaRecarregar(aqui, aqui.resolve('/aal')), isFalse);
+      expect(
+        precisaRecarregar(aqui, aqui.resolve('/doces_da_ju#/primeiros_passos')),
+        isFalse,
+      );
     });
   });
 
