@@ -151,6 +151,10 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
                 subtitle: Text(p.description),
               ),
             ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 4, 4, 0),
+            child: Text(PlanCatalog.appProprioEmBreve),
+          ),
           const SizedBox(height: 4),
           Wrap(
             spacing: 8,

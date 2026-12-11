@@ -14,7 +14,8 @@
 - **Textos:** a Loja única passa a ser "Sua loja num site com endereço
   próprio"; a linha "App próprio da loja: em breve, no plano com app."
   (`PlanCatalog.appProprioEmBreve`) aparece embaixo dos planos na
-  Assinatura e na resposta de preços do atendimento. As respostas para quem
+  Assinatura, em "Montar minha loja" e na resposta de preços do atendimento;
+  o cartão de uso diz "Visitas à loja" (não mais "ao app e ao site"). As respostas para quem
   quer abrir loja (o que é, o que enviar, prazo, exemplos) e a saudação da
   plataforma não prometem mais app. Preços e limites não mudaram
   (`test/textos_dos_planos_test.dart`).
