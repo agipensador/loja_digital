@@ -28,6 +28,7 @@ class LojaWeb {
     required this.logo,
     this.corTema = corTemaPadrao,
     this.corFundo = corFundoPadrao,
+    this.multiLoja = false,
   });
 
   /// Cor da barra do navegador e do ícone. Padrão = cor principal do
@@ -64,6 +65,11 @@ class LojaWeb {
   final String corTema;
   final String corFundo;
 
+  /// Site único (`lojas.inforizz.com/<slug>`, L7/L9): compilado com
+  /// `MULTI_LOJA=true`, a loja sai do endereço e não do build. Aí o
+  /// [storeId] é só o nome do alvo e da pasta, não um tenant.
+  final bool multiLoja;
+
   /// Pasta de saída do build (`firebase.json` → `public`).
   String get pastaDoBuild => 'build/web_$storeId';
 
@@ -77,6 +83,19 @@ class LojaWeb {
 /// ver `docs/STATUS.md`. O site de cada uma só existe depois que o dono roda
 /// o `firebase hosting:sites:create` (ver `docs/PUBLICAR_WEB.md`).
 const lojasWeb = <String, LojaWeb>{
+  // O site único: a raiz é a página da plataforma e `/<slug>` abre a loja
+  // (L7). Endereço definitivo: lojas.inforizz.com (docs/PUBLICAR_WEB.md §7).
+  'plataforma': LojaWeb(
+    storeId: 'plataforma',
+    nome: 'InfoRizz Lojas',
+    nomeCurto: 'InfoRizz',
+    descricao:
+        'Sua loja online, com estoque, pedidos e equipe, num endereço só seu.',
+    logo: 'flavors/plataforma/icon.png',
+    // A cor da página da plataforma (`plataforma_app.dart`).
+    corTema: '#6A1B9A',
+    multiLoja: true,
+  ),
   'loja_ju': LojaWeb(
     storeId: 'loja_ju',
     nome: 'Loja Ju',
@@ -92,6 +111,25 @@ const lojasWeb = <String, LojaWeb>{
     logo: 'flavors/lojagi/icon.png',
   ),
 };
+
+/// Os argumentos do `flutter build web` de [loja], servido em [baseHref].
+///
+/// Loja de um build só: `STORE_ID` fixa o tenant. Site único: `MULTI_LOJA`
+/// (o tenant vem do endereço; `STORE_ID` não entra, para nenhuma loja
+/// "vazar" como padrão do site da plataforma).
+List<String> argumentosDoBuild(LojaWeb loja, String baseHref) => [
+  'build',
+  'web',
+  '--release',
+  if (loja.multiLoja)
+    '--dart-define=MULTI_LOJA=true'
+  else
+    '--dart-define=STORE_ID=${loja.storeId}',
+  '--base-href',
+  baseHref,
+  '--output',
+  loja.pastaDoBuild,
+];
 
 /// Prefixo das tags que publicam um site: `web-<storeId>-v<versão>`.
 ///

@@ -10,6 +10,9 @@
 #                          Prova que o site compila; não manda nada para o ar.
 #   tag web-<loja>-v<x> ... o mesmo + envia aquela loja para o Hosting.
 #                          Ex.: web-loja_ju-v1.0.0 → alvo hosting:loja_ju.
+#                          O site único (lojas.inforizz.com, L9) é o alvo
+#                          `plataforma`: web-plataforma-v1.0.0 compila com
+#                          MULTI_LOJA=true (tool/web/lojas_web.dart).
 #
 # ENQUANTO NÃO EXISTIR O SECRET `FIREBASE_SERVICE_ACCOUNT`, o envio fica
 # DESLIGADO: o job roda, avisa o que falta criar e termina verde. É de

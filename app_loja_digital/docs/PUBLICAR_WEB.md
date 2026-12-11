@@ -26,8 +26,10 @@ A pasta `web/` é **a mesma para todas as lojas** — nunca escreva o nome de um
 loja ali (há teste cobrando isso). Quem põe a marca de cada loja é o
 `tool/build_web.dart`, e só dentro de `build/web_<loja>/`.
 
-Hoje cada loja tem o **seu** build. Um build único que descobre a loja pela URL
-(`inforizz.com/<slug>`) é a Fase 2 do `ARQUITETURA_SAAS.md`.
+Além do site de cada loja (um build por loja), existe o **site único**
+(`lojas.inforizz.com/<slug>`, tarefas L7 e L9): um build só, que descobre a
+loja pelo endereço. A raiz é a página da InfoRizz Lojas, com "Criar minha
+loja". Ver o §7.
 
 ---
 
@@ -92,6 +94,7 @@ Os alvos já estão escritos no `.firebaserc`:
 
 | Loja | Alvo | Site | Endereço grátis |
 |---|---|---|---|
+| site único | `plataforma` | `loja-digital-ju0714-lojas` | https://loja-digital-ju0714-lojas.web.app |
 | loja_ju | `loja_ju` | `loja-digital-ju0714-lojaju` | https://loja-digital-ju0714-lojaju.web.app |
 | loja_gi | `loja_gi` | `loja-digital-ju0714-lojagi` | https://loja-digital-ju0714-lojagi.web.app |
 
@@ -189,7 +192,7 @@ Acompanhe na aba **Actions**. A versão da tag é só um rótulo do site (o
 
 ## 6. O que ainda não existe
 
-- **Build único multi-loja** (loja resolvida pela URL): Fase 2.
+- ~~Build único multi-loja~~: existe desde a L9 — ver o §7.
 - **Domínio próprio** por loja: Fase 4 (`ARQUITETURA_SAAS.md` → "Domínios").
 - **Loja suspensa sai do ar sozinha**: hoje o site de uma loja inadimplente
   continua no ar; depende do job diário do backend (Fase 3).
@@ -199,3 +202,84 @@ Acompanhe na aba **Actions**. A versão da tag é só um rótulo do site (o
 Loja nova na web, hoje, são 3 arquivos: entrada em `tool/web/lojas_web.dart`,
 alvo no `firebase.json` e site no `.firebaserc`. Esquecer um dos três quebra o
 teste, não o site.
+
+---
+
+## 7. O site único: `lojas.inforizz.com` (L9)
+
+Um build para todas as lojas. O primeiro pedaço do endereço é a loja:
+
+| Endereço | O que abre |
+|---|---|
+| `lojas.inforizz.com/` | página da InfoRizz Lojas: "Criar minha loja" e "Ver a loja modelo" (`/aal`) |
+| `lojas.inforizz.com/loja_ju` | a loja `loja_ju` |
+| `lojas.inforizz.com/loja_ju#/produto/<id>` | um produto direto |
+| `lojas.inforizz.com/nao_existe` | "Loja não encontrada", com "Criar minha loja" |
+
+Loja nova criada pelo site (L8) **não precisa de build nem de deploy**: ela
+abre no endereço dela na hora.
+
+### Compilar e ver na sua máquina
+
+```bash
+cd app_loja_digital
+dart run tool/build_web.dart plataforma
+firebase serve --only hosting:plataforma --project loja-digital-ju0714
+# abra http://localhost:5000/ e http://localhost:5000/loja_ju
+```
+
+O `python -m http.server` do §2 **não serve** para o site único: ele devolve
+404 em `/loja_ju`. Quem faz `/<loja>` cair no `index.html` é o rewrite do
+Hosting, e o `firebase serve` usa o mesmo `firebase.json`.
+
+Por dentro: o alvo `plataforma` de `tool/web/lojas_web.dart` compila com
+`--dart-define=MULTI_LOJA=true` e **sem** `STORE_ID`, e sai em
+`build/web_plataforma`.
+
+### O que só você faz (uma vez)
+
+**Antes de tudo: o servidor e as regras.** Sem isso "Criar minha loja" não
+funciona e a conta bloqueada se desbloqueia:
+
+```bash
+firebase deploy --only functions,firestore:rules --project loja-digital-ju0714
+```
+
+1. **Logotipo da plataforma:** um PNG quadrado (≥ 512 px) em
+   `flavors/plataforma/icon.png`, commitado. Sem ele, o ícone do site e do
+   atalho é o do Flutter.
+2. **Criar o site no Hosting:**
+   ```bash
+   firebase hosting:sites:create loja-digital-ju0714-lojas --project loja-digital-ju0714
+   ```
+   Outro nome? Crie com o nome que quiser e troque a linha `plataforma` no
+   `.firebaserc` (o teste confere que os arquivos combinam).
+3. **Primeiro envio**, da sua máquina ou pela tag (§4):
+   ```bash
+   dart run tool/build_web.dart plataforma
+   firebase deploy --only hosting:plataforma --project loja-digital-ju0714
+   ```
+   ou `git tag web-plataforma-v1.0.0 && git push origin web-plataforma-v1.0.0`.
+   Confira em https://loja-digital-ju0714-lojas.web.app antes do domínio.
+4. **Domínio `lojas.inforizz.com`:** console do Firebase → Hosting → site
+   `loja-digital-ju0714-lojas` → **Adicionar domínio personalizado** →
+   `lojas.inforizz.com`. O console mostra os registros para criar no DNS da
+   `inforizz.com`, onde o domínio está registrado: primeiro um **TXT** (prova que o
+   domínio é seu) e depois o registro que aponta para o Hosting (**A** ou
+   **CNAME**, o que o console pedir). O HTTPS sai sozinho, e pode levar de
+   minutos a 24 h.
+5. **Login no domínio novo:** console do Firebase → Authentication →
+   Configurações → **Domínios autorizados** → adicionar `lojas.inforizz.com`.
+   O login com e-mail e senha funciona sem isso, mas qualquer login por
+   Google ou link de e-mail que volte para o site precisa.
+6. **Chave de API com restrição de site?** Se a chave web do projeto
+   (Google Cloud → APIs e serviços → Credenciais) estiver limitada por
+   domínio, inclua `lojas.inforizz.com/*`. Sem restrição, nada a fazer.
+
+### Limites conhecidos
+
+- **Instalar como app (PWA):** o atalho criado em `/loja_ju` abre a raiz
+  (`start_url` é do site, não da loja). Atalho por loja é o app por loja
+  (ficha `LOJA-app-por-loja.md`).
+- **Nome e ícone da aba:** são os da InfoRizz Lojas em todas as lojas até o
+  app carregar. Ícone e nome por loja ficaram fora da L7.

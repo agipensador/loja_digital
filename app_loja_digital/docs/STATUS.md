@@ -9,6 +9,19 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-10 — build e Hosting do site único (tarefa L9, Opus)
+
+- **Build:** `dart run tool/build_web.dart plataforma` → `build/web_plataforma`,
+  com `MULTI_LOJA=true`, sem `STORE_ID` e com a marca "InfoRizz Lojas"
+  (`tool/web/lojas_web.dart`, `argumentosDoBuild`).
+- **Hosting:** alvo `plataforma` (SPA; sem cache no carregador e no
+  `main.dart.js`, então um deploy novo chega mesmo com o HTML em cache) no
+  `firebase.json`, site `loja-digital-ju0714-lojas` no `.firebaserc`. A tag
+  `web-plataforma-v<x>` publica pela esteira (`web.yml`, a mesma regra das lojas).
+- **Nada publicado.** Os passos do dono (servidor e regras, logotipo, criar o
+  site, domínio `lojas.inforizz.com` no DNS, domínio autorizado no login):
+  `docs/PUBLICAR_WEB.md` §7. Os alvos `loja_ju` e `loja_gi` não mudaram.
+
 ### Rodada 2026-12-10 — "Criar minha loja" cria de verdade (tarefa L8, Opus)
 
 - **Tela nova:** `lib/screens/start_store/criar_loja_screen.dart` (rota
