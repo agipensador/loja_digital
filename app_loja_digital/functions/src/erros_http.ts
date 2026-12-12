@@ -1,12 +1,14 @@
 import { HttpsError } from 'firebase-functions/v2/https';
+import { ErroConexao } from './a2/conexao';
 import { ErroLoja } from './loja/regras';
 
 /**
- * ErroLoja → HttpsError com a frase em português e o motivo em `details`.
+ * ErroLoja ou ErroConexao → HttpsError com a frase em português e o motivo em `details`.
  * Qualquer outro erro vira `internal` com a frase de "tente de novo" (sem
  * vazar a mensagem técnica para o app).
  */
 export function paraHttpsError(e: unknown): HttpsError {
-  const erro = e instanceof ErroLoja ? e : new ErroLoja('falha_temporaria');
+  const erro =
+    e instanceof ErroLoja || e instanceof ErroConexao ? e : new ErroLoja('falha_temporaria');
   return new HttpsError(erro.codigo, erro.message, { motivo: erro.motivo });
 }

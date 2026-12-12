@@ -249,11 +249,12 @@ oferta não muda (regra, testada).
 **O que o dono configura (uma vez)**
 1. No A2, emitir a chave da loja: `npm run key:issue -- --store-key <loja> …`
    (A2j). O comando imprime a chave (uma vez) e a `offerIngestUrl`.
-2. Gravar a chave em `platform_secrets/a2/stores/<loja>`, campo `chave`
-   (console do Firebase → Firestore). Se a chave foi emitida com outro
-   `--store-key`, pôr também o campo `storeKey`. Nenhum aparelho lê esse
-   caminho (regra `false`, testada em `test_rules/`); a L11 troca este passo
-   pelo painel-mestre.
+2. No painel-mestre da Loja, aba Lojas, menu da loja → **Chave do A2…**:
+   colar a chave e, se ela foi emitida com outro `--store-key`, o nome da
+   loja no A2. A função `guardarChaveA2` grava em
+   `platform_secrets/a2/stores/<loja>` (campos `chave` e `storeKey`) e marca
+   a loja como conectada (§10). Nenhum aparelho lê esse caminho (regra
+   `false`, testada em `test_rules/`); a chave não aparece de novo.
 3. Criar `functions/.env.loja-digital-ju0714` (fica fora do git) com as
    duas linhas:
    ```
@@ -269,3 +270,35 @@ oferta não muda (regra, testada).
 
 **Testes:** `functions/test/a2_*.test.ts` (contrato, envio com banco e
 rede falsos, portas reais com Firestore falso) e `test_rules/` (a chave).
+
+## 10. Conectar ao A2 (L11, 12/12/2026)
+
+A situação fica em `stores/{id}.a2Connection` = `{estado, em, por}`, com
+`estado` em `pedido`, `conectada` ou `desconectada`; `por` é o uid do dono
+ou sócio, ou `plataforma` quando foi o painel (o documento da loja é
+público; o uid do superadmin fica só no segredo). **Só as funções gravam**
+(regra: o dono não mexe no campo; o painel-mestre pode, pela regra de
+superadmin, mas usa as funções).
+
+| Função | Quem chama | O que faz |
+|---|---|---|
+| `pedirConexaoA2 {storeId}` | dono ou sócio (`masters`), loja ativa | grava `pedido`; se já está pedida ou conectada, só responde |
+| `guardarChaveA2 {storeId, chave, storeKey?}` | só superadmin | grava a chave (16 a 512 caracteres, sem espaço) e `conectada` no mesmo lote; responde `{estado, storeKey}`, nunca a chave. `storeKey` vazio = o já guardado (ou o id). **Conectada, o `storeKey` não muda** (`store_key_em_uso`): as ofertas que estão no A2 saem pelo nome com que entraram; para mudar, desconectar antes |
+| `desconectarA2 {storeId}` | dono, sócio ou superadmin | grava `desconectada` e apaga as ofertas da loja; cada uma sai do A2 pela retirada da §9 (a chave fica, porque a retirada precisa dela) |
+
+Regra das ofertas: criar ou alterar `a2_offers` só com a loja `conectada`;
+apagar continua livre (é a retirada).
+
+Na tela "Publicar no A2" o lojista vê "Conectar ao A2" (sem conexão ou
+desconectada), "Pedido enviado em …" (pedido) ou a lista de produtos com
+"Desconectar do A2" no menu (conectada). No painel-mestre, a coluna **A2**
+mostra a situação e a data; o menu tem "Chave do A2…" e "Desconectar do
+A2" (este em qualquer situação: rodar de novo tira o que sobrou se um lote
+falhou, ou as ofertas de loja com chave colada à mão antes da L11). A tela
+do lojista relê as ofertas ao abrir conectada e quando a loja volta a
+conectada.
+
+**Fora (ainda):** o pedido chegar sozinho ao painel do A2 (o ADMIN do A2
+cadastra a loja pelo slug e emite a chave, A2j/A32k-2); trocar a chave não
+reenvia as ofertas paradas. **Testes:** `functions/test/a2_conexao.test.ts`,
+`test_rules/regras.test.mjs` ("conectar ao A2"), `test/conexao_a2_test.dart`.

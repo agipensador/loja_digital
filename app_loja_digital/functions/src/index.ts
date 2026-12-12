@@ -5,7 +5,9 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { defineString } from 'firebase-functions/params';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onCall } from 'firebase-functions/v2/https';
+import { desconectar, ErroConexao, guardarChave, pedirConexao } from './a2/conexao';
 import { aoGravarOferta } from './a2/enviar_oferta';
+import { FirestoreConexao } from './a2/firestore_conexao';
 import { PortasFirebase } from './a2/firestore_envio';
 import { paraHttpsError } from './erros_http';
 import { criarLoja as criarLojaCaso } from './loja/criar_loja';
@@ -26,6 +28,26 @@ export const criarLoja = onCall({ region: REGIAO }, async (req) => {
     throw paraHttpsError(e);
   }
 });
+
+// Conectar ao A2 (L11): o lojista pede, o painel-mestre guarda a chave e
+// qualquer um dos dois desconecta. A chave nunca volta ao aparelho nem ao log.
+function conexao<T>(nome: string, caso: (repo: FirestoreConexao, auth: { uid?: unknown } | undefined, dados: unknown) => Promise<T>) {
+  return onCall({ region: REGIAO }, async (req) => {
+    try {
+      return await caso(new FirestoreConexao(getFirestore()), req.auth, req.data);
+    } catch (e) {
+      if (!(e instanceof ErroConexao)) console.error(`${nome}: erro inesperado`, e instanceof Error ? e.message : e);
+      throw paraHttpsError(e);
+    }
+  });
+}
+
+/** `pedirConexaoA2({storeId})` → `{estado}` (dono ou sócio). */
+export const pedirConexaoA2 = conexao('pedirConexaoA2', pedirConexao);
+/** `guardarChaveA2({storeId, chave, storeKey?})` → `{estado, storeKey}` (só superadmin). */
+export const guardarChaveA2 = conexao('guardarChaveA2', guardarChave);
+/** `desconectarA2({storeId})` → `{estado, retiradas}` (dono, sócio ou superadmin). */
+export const desconectarA2 = conexao('desconectarA2', desconectar);
 
 // Envio ao A2 (L3). A URL vem do `npm run key:issue` do A2 (ela não é
 // segredo: quem protege a porta é a chave de cada loja). Vazia = desligado,

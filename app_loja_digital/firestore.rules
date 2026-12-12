@@ -128,7 +128,9 @@ service cloud.firestore {
         (resource.data.get('ownerUid', '') == '' ||
          resource.data.ownerUid in request.resource.data.masters) &&
         !changed().hasAny(['ownerUid', 'mpConnected',
-                           'active', 'plan', 'subscription']) &&
+                           'active', 'plan', 'subscription',
+                           // Conexão com o A2 (L11): só as funções.
+                           'a2Connection']) &&
         request.resource.data.get('serviceFee', {}).get('amount', 0.99) ==
           resource.data.get('serviceFee', {}).get('amount', 0.99));
 
@@ -336,11 +338,19 @@ service cloud.firestore {
     }
 
     match /a2_offers/{offerId} {
+      // Só loja conectada ao A2 publica (L11). Apagar continua livre: é
+      // assim que a oferta sai do A2.
+      function conectadaAoA2(storeId) {
+        return get(/databases/$(database)/documents/stores/$(storeId))
+          .data.get('a2Connection', {}).get('estado', '') == 'conectada';
+      }
       allow read: if isSuperAdmin() || isTeam(resource.data.storeId);
       allow create: if isMaster(request.resource.data.storeId) &&
+        conectadaAoA2(request.resource.data.storeId) &&
         semDecisaoDoA2(request.resource.data) &&
         !('a2Sync' in request.resource.data);
       allow update: if isMaster(resource.data.storeId) &&
+        conectadaAoA2(resource.data.storeId) &&
         request.resource.data.storeId == resource.data.storeId &&
         // O produto é o id da oferta no A2 (L3): trocar aqui deixaria a
         // oferta antiga no A2 sem retirada nenhuma.
