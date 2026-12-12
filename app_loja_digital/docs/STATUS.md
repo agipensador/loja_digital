@@ -9,6 +9,43 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-12 — a loja_gi vira AAL, Always About Love (tarefa L13, Opus)
+- **Decisão do dono (12/12):** a loja_gi vira **AAL — Always About Love**
+  (`lojas.inforizz.com/aal`), a única loja mantida no começo, administrada
+  por ele. A raiz do site único já aponta "Ver a loja modelo" para `aal`.
+- **Script novo:** `tool/renomear_loja.js` copia `stores/<origem>` com tudo
+  dentro (qualquer subcoleção) para `stores/<destino>`, mantém dono, sócios,
+  plano e fim do grátis, passa os `users` da loja para o endereço novo e
+  deixa a antiga desativada (`active: false`, `movedTo`), com os dados
+  guardados. Sem `--gravar` só lista.
+- **Nunca copia por cima da loja nova:** fecha a antiga antes de copiar (e
+  confere de novo pedidos e encerramento), cria a nova fechada e só a abre no
+  fim. Se cair no meio, rodar de novo continua sem regravar o que já está na
+  nova. Depois de terminado, rodar de novo responde "já renomeada" e não
+  grava nada (a AAL já vende; copiar de novo voltaria estoque e contador de
+  pedidos). Achado da revisão, corrigido antes do commit.
+- **Para antes de gravar** se houver pedido em aberto, oferta no A2 ou pedido
+  de encerramento da loja antiga. A conexão com o A2 não vai junto (pedir de
+  novo pela AAL). Fotos continuam no caminho antigo do Storage (o endereço
+  gravado vale; nada é movido nem apagado).
+- **Testes:** `tool/test/renomear_loja.test.js` no emulador do Firestore
+  (`cd tool && npm test`, usa o firebase-tools de `test_rules/`).
+- **Para rodar no ar (só o dono, ou com o "pode" dele):** chave da conta de
+  serviço (Console → Configurações do projeto → Contas de serviço; nunca no
+  git), depois em `app_loja_digital/`:
+  ```
+  cd tool && npm install && cd ..
+  $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\caminho\da\chave.json"
+  node tool/renomear_loja.js loja_gi aal --nome "Always About Love"
+  node tool/renomear_loja.js loja_gi aal --nome "Always About Love" --gravar
+  ```
+  O primeiro só mostra o que vai copiar; confira e rode o segundo.
+  Durante o segundo, ninguém mexe no painel da loja_gi (produto, equipe,
+  configuração): o que for alterado depois da cópia fica só na antiga.
+- **Fica para depois:** `/loja_gi` no site único mostra a loja desativada
+  (não redireciona para `/aal`); o alvo web `loja_gi` do `firebase.json`
+  sai com a L9; a loja_ju fica como está até o dono decidir.
+
 ### Rodada 2026-12-12 — "Conectar ao A2" (tarefa L11, Opus)
 - **Loja:** em "Publicar no A2", sem conexão aparece "Conectar ao A2";
   pedido, mostra a data; conectada, a lista de sempre e "Desconectar do A2".

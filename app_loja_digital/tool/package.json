@@ -1,8 +1,12 @@
 {
   "name": "loja-digital-tools",
   "private": true,
-  "description": "Scripts de operação: criar/apagar flavors e provisionar lojas.",
+  "description": "Scripts de operação: criar/apagar flavors, provisionar e renomear lojas.",
   "dependencies": {
     "firebase-admin": "^13.0.0"
-  }
+  },
+  "scripts": {
+    "test": "node ../test_rules/node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --only firestore --project demo-renomear-loja --config ../firebase.json \"node --test\""
+  },
+  "comentario": "npm test usa o firebase-tools 13 de test_rules/ (rode npm install lá antes): roda com Java 17."
 }
