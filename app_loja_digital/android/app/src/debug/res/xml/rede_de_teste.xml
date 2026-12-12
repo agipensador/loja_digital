@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Só no build de debug: deixa o app falar HTTP simples com os emuladores
+     do Firebase (localhost pelo adb reverse, ou 10.0.2.2 no emulador de
+     celular). O build de release não tem este arquivo. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

@@ -2,7 +2,13 @@
 // Deploy só pelo dono (ver docs/ARQUITETURA_SAAS.md, "Servidor").
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { defineString } from 'firebase-functions/params';
+import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onCall } from 'firebase-functions/v2/https';
+import { desconectar, ErroConexao, guardarChave, pedirConexao } from './a2/conexao';
+import { aoGravarOferta } from './a2/enviar_oferta';
+import { FirestoreConexao } from './a2/firestore_conexao';
+import { PortasFirebase } from './a2/firestore_envio';
 import { paraHttpsError } from './erros_http';
 import { criarLoja as criarLojaCaso } from './loja/criar_loja';
 import { FirestoreLojas } from './loja/firestore_lojas';
@@ -22,3 +28,75 @@ export const criarLoja = onCall({ region: REGIAO }, async (req) => {
     throw paraHttpsError(e);
   }
 });
+
+// Conectar ao A2 (L11): o lojista pede, o painel-mestre guarda a chave e
+// qualquer um dos dois desconecta. A chave nunca volta ao aparelho nem ao log.
+function conexao<T>(nome: string, caso: (repo: FirestoreConexao, auth: { uid?: unknown } | undefined, dados: unknown) => Promise<T>) {
+  return onCall({ region: REGIAO }, async (req) => {
+    try {
+      return await caso(new FirestoreConexao(getFirestore()), req.auth, req.data);
+    } catch (e) {
+      if (!(e instanceof ErroConexao)) console.error(`${nome}: erro inesperado`, e instanceof Error ? e.message : e);
+      throw paraHttpsError(e);
+    }
+  });
+}
+
+/** `pedirConexaoA2({storeId})` → `{estado}` (dono ou sócio). */
+export const pedirConexaoA2 = conexao('pedirConexaoA2', pedirConexao);
+/** `guardarChaveA2({storeId, chave, storeKey?})` → `{estado, storeKey}` (só superadmin). */
+export const guardarChaveA2 = conexao('guardarChaveA2', guardarChave);
+/** `desconectarA2({storeId})` → `{estado, retiradas}` (dono, sócio ou superadmin). */
+export const desconectarA2 = conexao('desconectarA2', desconectar);
+
+// Envio ao A2 (L3). A URL vem do `npm run key:issue` do A2 (ela não é
+// segredo: quem protege a porta é a chave de cada loja). Vazia = desligado,
+// e a oferta fica com a situação "sem_configuracao". Ver docs/A2_INTEGRACAO.md.
+const URL_DO_A2 = defineString('A2_OFFER_INGEST_URL', {
+  default: '',
+  description: 'offerIngestUrl do A2 (Function URL da offer-ingest)',
+});
+const SITE_DAS_LOJAS = defineString('LOJAS_SITE_URL', {
+  default: 'https://lojas.inforizz.com',
+  description: 'Site único, para o endereço do produto que vai ao A2',
+});
+
+/**
+ * Cada gravação em `a2_offers/{id}` → envia (ou retira) a oferta no A2 e grava
+ * `a2Sync`. A gravação do próprio `a2Sync` dispara de novo e é ignorada
+ * (`precisaEnviar`). Até 5 tentativas com espera de 2 s a 16 s; sem
+ * repetição automática do Firebase (`retry: false`) para não passar de 5.
+ *
+ * A região tem de ser a do banco: se o Firestore do projeto não estiver em
+ * `southamerica-east1`, o deploy recusa e diz qual usar.
+ */
+export const enviarOfertaAoA2 = onDocumentWritten(
+  { document: 'a2_offers/{offerId}', region: REGIAO, timeoutSeconds: 300, retry: false },
+  async (evento) => {
+    const antes = evento.data?.before.exists ? evento.data.before.data() : undefined;
+    const depois = evento.data?.after.exists ? evento.data.after.data() : undefined;
+    const id = evento.params.offerId;
+    try {
+      const r = await aoGravarOferta(
+        new PortasFirebase(getFirestore()),
+        { urlDoA2: URL_DO_A2.value(), site: SITE_DAS_LOJAS.value() },
+        id,
+        antes,
+        depois,
+      );
+      // Nunca a chave nem o corpo: só o que aconteceu.
+      if (r.acao === 'ignorada') {
+        if (r.motivo !== 'sem_mudanca') console.log(`a2: ${id} ignorada (${r.motivo})`);
+      } else {
+        const linha = `a2: ${id} ${r.acao} → ${r.situacao.estado} (${r.situacao.tentativas} tentativa(s))`;
+        // Retirada que não chegou: o produto fica na vitrine do A2 e o
+        // documento já não existe para mostrar a situação. Vira erro no log
+        // (alerta do Cloud Logging) para alguém reenviar.
+        if (r.acao === 'retirada' && r.situacao.estado !== 'enviada') console.error(linha);
+        else console.log(linha);
+      }
+    } catch (e) {
+      console.error(`a2: ${id} erro inesperado`, e instanceof Error ? e.message : e);
+    }
+  },
+);

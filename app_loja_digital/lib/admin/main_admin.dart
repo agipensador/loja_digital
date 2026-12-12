@@ -1,6 +1,8 @@
 import 'package:app_loja_digital/admin/admin_dashboard.dart';
 import 'package:app_loja_digital/firebase_options.dart';
+import 'package:app_loja_digital/services/criacao_de_loja.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +23,10 @@ Future<void> main() async {
   if (useEmulators) {
     FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
     await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
+    // Chave do A2 e desconectar (L11) chamam funções.
+    FirebaseFunctions.instanceFor(
+      region: regiaoDasFuncoes,
+    ).useFunctionsEmulator('localhost', 5001);
   }
   Intl.defaultLocale = 'pt_BR';
   runApp(const AdminApp());
@@ -65,7 +71,8 @@ class _AdminGate extends StatelessWidget {
           builder: (_, snap) {
             if (!snap.hasData) {
               return const Scaffold(
-                  body: Center(child: CircularProgressIndicator()));
+                body: Center(child: CircularProgressIndicator()),
+              );
             }
             if (snap.data != true) {
               return Scaffold(
@@ -106,7 +113,9 @@ class _AdminLoginState extends State<_AdminLogin> {
   Future<void> _login() async {
     try {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: _email.text.trim(), password: _pass.text);
+        email: _email.text.trim(),
+        password: _pass.text,
+      );
     } on FirebaseAuthException catch (e) {
       setState(() => _error = e.message);
     }
@@ -124,23 +133,28 @@ class _AdminLoginState extends State<_AdminLogin> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const Text('Painel da plataforma',
-                      style:
-                          TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Painel da plataforma',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 16),
                   TextField(
-                      controller: _email,
-                      decoration: const InputDecoration(labelText: 'E-mail')),
+                    controller: _email,
+                    decoration: const InputDecoration(labelText: 'E-mail'),
+                  ),
                   TextField(
-                      controller: _pass,
-                      obscureText: true,
-                      onSubmitted: (_) => _login(),
-                      decoration: const InputDecoration(labelText: 'Senha')),
+                    controller: _pass,
+                    obscureText: true,
+                    onSubmitted: (_) => _login(),
+                    decoration: const InputDecoration(labelText: 'Senha'),
+                  ),
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(_error!,
-                          style: const TextStyle(color: Colors.red)),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(color: Colors.red),
+                      ),
                     ),
                   const SizedBox(height: 16),
                   FilledButton(onPressed: _login, child: const Text('Entrar')),

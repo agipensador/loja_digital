@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Emuladores do Firebase falam HTTP simples (res/xml/rede_de_teste.xml). -->
+    <application
+        android:networkSecurityConfig="@xml/rede_de_teste"/>
 </manifest>
