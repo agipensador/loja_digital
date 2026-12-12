@@ -50,9 +50,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   ChatContext _context() {
     final tenant = context.read<TenantManager>();
-    final name = tenant.store?.name.isNotEmpty == true
-        ? tenant.store!.name
-        : context.read<ThemeManager>().storeName;
+    final name =
+        tenant.store?.name.isNotEmpty == true
+            ? tenant.store!.name
+            : context.read<ThemeManager>().storeName;
     return ChatContext(
       storeName: name,
       locations: context.read<StoresManager>().stores,
@@ -76,10 +77,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// Saudação montada na hora de desenhar: o nome da loja pode chegar do
   /// Firestore depois que a tela abriu.
-  String _hello(ChatContext c) => c.isPlatformStore
-      ? 'Olá! Sou o assistente da Inforizz. Posso explicar como ter a sua '
-          'loja com app próprio.'
-      : c.isTeam
+  String _hello(ChatContext c) =>
+      c.isPlatformStore
+          ? 'Olá! Sou o assistente da Inforizz. Posso explicar como ter a sua '
+              'loja online.'
+          : c.isTeam
           ? 'Olá! Sou o assistente da ${c.storeName}. Posso explicar como '
               'usar o sistema da sua loja.'
           : 'Olá! Sou o assistente da ${c.storeName}. Como posso ajudar?\n\n'
@@ -96,9 +98,11 @@ class _ChatScreenState extends State<ChatScreen> {
   void _scrollDown() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
-        _scroll.animateTo(_scroll.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut);
+        _scroll.animateTo(
+          _scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
       }
     });
   }
@@ -161,21 +165,27 @@ class _ChatScreenState extends State<ChatScreen> {
         _messages.add(_answerMsg(r.intent!, c));
       }
       if (r.toHuman && !c.hasHuman) {
-        _messages.add(_Msg(r.intent == null
-            ? 'Não tenho uma resposta pronta para isso. '
-                '${ChatContext.whatsappUnavailable} Veja os assuntos em '
-                '"Perguntas frequentes", no botão ao lado do campo de texto.'
-            : ChatContext.whatsappUnavailable));
+        _messages.add(
+          _Msg(
+            r.intent == null
+                ? 'Não tenho uma resposta pronta para isso. '
+                    '${ChatContext.whatsappUnavailable} Veja os assuntos em '
+                    '"Perguntas frequentes", no botão ao lado do campo de texto.'
+                : ChatContext.whatsappUnavailable,
+          ),
+        );
       } else if (r.toHuman) {
-        _messages.add(_Msg(
-          r.intent == null
-              ? 'Essa dúvida é melhor com uma pessoa. Toque abaixo para falar '
-                  'com a ${c.humanName} no WhatsApp: sua pergunta já vai '
-                  'escrita.'
-              : 'Se for algo específico do seu caso, fale com a '
-                  '${c.humanName} no WhatsApp: sua pergunta já vai escrita.',
-          whatsappUrl: c.humanUrl(text),
-        ));
+        _messages.add(
+          _Msg(
+            r.intent == null
+                ? 'Essa dúvida é melhor com uma pessoa. Toque abaixo para falar '
+                    'com a ${c.humanName} no WhatsApp: sua pergunta já vai '
+                    'escrita.'
+                : 'Se for algo específico do seu caso, fale com a '
+                    '${c.humanName} no WhatsApp: sua pergunta já vai escrita.',
+            whatsappUrl: c.humanUrl(text),
+          ),
+        );
       }
     });
     _scrollDown();
@@ -189,47 +199,58 @@ class _ChatScreenState extends State<ChatScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheet) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        maxChildSize: 0.95,
-        builder: (_, controller) => ListView(
-          controller: controller,
-          children: <Widget>[
-            const _SheetTitle('Mais perguntadas'),
-            for (final i in top) _TopicTile(i, onTap: () {
-              Navigator.pop(sheet);
-              _ask(i);
-            }),
-            for (final entry in groups.entries) ...[
-              _SheetTitle(entry.key),
-              for (final i in entry.value)
-                _TopicTile(i, onTap: () {
-                  Navigator.pop(sheet);
-                  _ask(i);
-                }),
-            ],
-            if (c.humanUrl('Olá! Vim pelo atendimento do app.')
-                case final url?)
-              ListTile(
-                leading: const FaIcon(FontAwesomeIcons.whatsapp,
-                    color: Color(0xFF25D366)),
-                title: Text('Falar com a ${c.humanName} no WhatsApp'),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  _launch(url);
-                },
-              )
-            else
-              const ListTile(
-                enabled: false,
-                leading: FaIcon(FontAwesomeIcons.whatsapp),
-                title: Text(ChatContext.whatsappUnavailable),
-              ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
+      builder:
+          (sheet) => DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.7,
+            maxChildSize: 0.95,
+            builder:
+                (_, controller) => ListView(
+                  controller: controller,
+                  children: <Widget>[
+                    const _SheetTitle('Mais perguntadas'),
+                    for (final i in top)
+                      _TopicTile(
+                        i,
+                        onTap: () {
+                          Navigator.pop(sheet);
+                          _ask(i);
+                        },
+                      ),
+                    for (final entry in groups.entries) ...[
+                      _SheetTitle(entry.key),
+                      for (final i in entry.value)
+                        _TopicTile(
+                          i,
+                          onTap: () {
+                            Navigator.pop(sheet);
+                            _ask(i);
+                          },
+                        ),
+                    ],
+                    if (c.humanUrl('Olá! Vim pelo atendimento do app.')
+                        case final url?)
+                      ListTile(
+                        leading: const FaIcon(
+                          FontAwesomeIcons.whatsapp,
+                          color: Color(0xFF25D366),
+                        ),
+                        title: Text('Falar com a ${c.humanName} no WhatsApp'),
+                        onTap: () {
+                          Navigator.pop(sheet);
+                          _launch(url);
+                        },
+                      )
+                    else
+                      const ListTile(
+                        enabled: false,
+                        leading: FaIcon(FontAwesomeIcons.whatsapp),
+                        title: Text(ChatContext.whatsappUnavailable),
+                      ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+          ),
     );
   }
 
@@ -365,18 +386,23 @@ class _TopMenuState extends State<_TopMenu> {
       child: ExpansionTile(
         initiallyExpanded: true,
         leading: const Icon(Icons.local_fire_department),
-        title: const Text('Perguntas mais feitas',
-            style: TextStyle(fontWeight: FontWeight.w600)),
+        title: const Text(
+          'Perguntas mais feitas',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
         children: <Widget>[
           for (final i in widget.top) ...[
             ListTile(
               dense: true,
               selected: _openId == i.id,
               leading: const Icon(Icons.chat_bubble_outline, size: 20),
-              title: Text(i.question,
-                  style: _openId == i.id
-                      ? const TextStyle(fontWeight: FontWeight.w600)
-                      : null),
+              title: Text(
+                i.question,
+                style:
+                    _openId == i.id
+                        ? const TextStyle(fontWeight: FontWeight.w600)
+                        : null,
+              ),
               trailing: AnimatedRotation(
                 turns: _openId == i.id ? 0.5 : 0,
                 duration: const Duration(milliseconds: 200),
@@ -388,24 +414,26 @@ class _TopMenuState extends State<_TopMenu> {
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOut,
               alignment: Alignment.topCenter,
-              child: _openId == i.id
-                  ? Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: primary.withValues(alpha: 0.06),
-                        border: Border(
-                            left: BorderSide(color: primary, width: 3)),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: _AnswerBody(
-                        widget.answerFor(i),
-                        onAsk: _related,
-                        onLaunch: widget.onLaunch,
-                      ),
-                    )
-                  : const SizedBox(width: double.infinity),
+              child:
+                  _openId == i.id
+                      ? Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: primary.withValues(alpha: 0.06),
+                          border: Border(
+                            left: BorderSide(color: primary, width: 3),
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: _AnswerBody(
+                          widget.answerFor(i),
+                          onAsk: _related,
+                          onLaunch: widget.onLaunch,
+                        ),
+                      )
+                      : const SizedBox(width: double.infinity),
             ),
           ],
           TextButton.icon(
@@ -422,8 +450,12 @@ class _TopMenuState extends State<_TopMenu> {
 /// Texto da resposta + botões (WhatsApp, abrir tela, perguntas relacionadas).
 /// Usado na bolha da conversa e na resposta aberta no menu.
 class _AnswerBody extends StatelessWidget {
-  const _AnswerBody(this.m,
-      {required this.onAsk, required this.onLaunch, this.textColor});
+  const _AnswerBody(
+    this.m, {
+    required this.onAsk,
+    required this.onLaunch,
+    this.textColor,
+  });
 
   final _Msg m;
   final void Function(ChatIntent) onAsk;
@@ -435,14 +467,17 @@ class _AnswerBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        SelectableText(m.text,
-            style: TextStyle(color: textColor ?? Colors.black87)),
+        SelectableText(
+          m.text,
+          style: TextStyle(color: textColor ?? Colors.black87),
+        ),
         if (m.whatsappUrl != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF25D366)),
+                backgroundColor: const Color(0xFF25D366),
+              ),
               icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 18),
               label: const Text('Continuar no WhatsApp'),
               onPressed: () => onLaunch(m.whatsappUrl!),
@@ -467,8 +502,10 @@ class _AnswerBody extends StatelessWidget {
                 for (final id in m.related)
                   if (Chatbot.byId(id) case final intent?)
                     ActionChip(
-                      label: Text(intent.question,
-                          style: const TextStyle(fontSize: 12)),
+                      label: Text(
+                        intent.question,
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       onPressed: () => onAsk(intent),
                     ),
               ],
@@ -480,8 +517,12 @@ class _AnswerBody extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble(this.m,
-      {required this.primary, required this.onAsk, required this.onLaunch});
+  const _Bubble(
+    this.m, {
+    required this.primary,
+    required this.onAsk,
+    required this.onLaunch,
+  });
 
   final _Msg m;
   final Color primary;
@@ -495,8 +536,9 @@ class _Bubble extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.all(12),
-        constraints:
-            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.82,
+        ),
         decoration: BoxDecoration(
           color: m.fromUser ? primary : Colors.grey.shade200,
           borderRadius: BorderRadius.circular(12),
@@ -518,12 +560,15 @@ class _SheetTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: Text(text,
-            style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Theme.of(context).colorScheme.primary)),
-      );
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontWeight: FontWeight.bold,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    ),
+  );
 }
 
 class _TopicTile extends StatelessWidget {
@@ -533,9 +578,9 @@ class _TopicTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        dense: true,
-        title: Text(intent.question),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
-      );
+    dense: true,
+    title: Text(intent.question),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: onTap,
+  );
 }
