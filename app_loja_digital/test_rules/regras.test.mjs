@@ -53,8 +53,10 @@ beforeEach(async () => {
     const db = c.firestore();
     const pôr = (caminho, dados) => setDoc(doc(db, caminho), dados);
     await pôr('platform/superadmins/items/admin', { since: 1 });
-    await pôr('stores/lojaA', loja('donaA'));
-    await pôr('stores/lojaB', loja('donaB'));
+    // As duas conectadas ao A2 (L11): só loja conectada publica oferta.
+    const conectada = { a2Connection: { estado: 'conectada' } };
+    await pôr('stores/lojaA', loja('donaA', conectada));
+    await pôr('stores/lojaB', loja('donaB', conectada));
     // Loja provisionada esperando a dona confirmar o e-mail.
     await pôr('stores/lojaNova', {
       name: 'Loja Nova',
@@ -253,6 +255,51 @@ describe('a dona não mexe na própria situação, plano e assinatura', () => {
     await assertSucceeds(updateDoc(a, { plan: 'multilojas' }));
     await assertSucceeds(updateDoc(a, { 'subscription.trialEndsAt': 4102444800000 }));
     await assertSucceeds(updateDoc(a, { active: false }));
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('conectar ao A2 (L11)', () => {
+  const desconectar = (estado) =>
+    env.withSecurityRulesDisabled((c) =>
+      updateDoc(doc(c.firestore(), 'stores/lojaA'), { a2Connection: { estado } }),
+    );
+  const nova = {
+    storeId: 'lojaA',
+    productId: 'p9',
+    title: 'Nova',
+    status: 'pending',
+    reviewNote: '',
+  };
+
+  test('dona não grava a situação da conexão (nem se dá conectada)', async () => {
+    await desconectar('pedido');
+    const a = doc(db('donaA'), 'stores/lojaA');
+    await assertFails(updateDoc(a, { a2Connection: { estado: 'conectada' } }));
+    await assertFails(updateDoc(a, { 'a2Connection.estado': 'conectada' }));
+    // Regravar igual não muda nada (a regra olha o que mudou); mexer, sim.
+    await assertFails(updateDoc(a, { a2Connection: { estado: 'pedido', por: 'donaA' } }));
+    await assertFails(updateDoc(a, { a2Connection: { estado: 'desconectada' } }));
+  });
+
+  test('loja pedida, desconectada ou sem conexão não cria nem altera oferta', async () => {
+    for (const estado of ['pedido', 'desconectada', '']) {
+      await desconectar(estado);
+      await assertFails(setDoc(doc(db('donaA'), 'a2_offers/nova'), nova));
+      await assertFails(updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { title: 'Outro' }));
+    }
+  });
+
+  test('mas apaga: é assim que a oferta sai do A2', async () => {
+    await desconectar('desconectada');
+    await assertSucceeds(deleteDoc(doc(db('donaA'), 'a2_offers/ofA')));
+  });
+
+  test('controle: conectada cria; o painel-mestre grava a situação', async () => {
+    await assertSucceeds(setDoc(doc(db('donaA'), 'a2_offers/nova'), nova));
+    await assertSucceeds(
+      updateDoc(doc(db('admin'), 'stores/lojaA'), { a2Connection: { estado: 'desconectada' } }),
+    );
   });
 });
 

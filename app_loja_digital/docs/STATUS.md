@@ -4,10 +4,31 @@
 > o que já funciona, o que falta e o que só você (Giovanni) precisa fazer.
 > Detalhe técnico completo e checklist por fase: [ARQUITETURA_SAAS.md](ARQUITETURA_SAAS.md).
 
-**Última atualização:** 2026-12-11
+**Última atualização:** 2026-12-12
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
+
+### Rodada 2026-12-12 — "Conectar ao A2" (tarefa L11, Opus)
+- **Loja:** em "Publicar no A2", sem conexão aparece "Conectar ao A2";
+  pedido, mostra a data; conectada, a lista de sempre e "Desconectar do A2".
+- **Painel-mestre:** coluna A2 (situação e data); menu "Chave do A2…" (campo
+  escondido; a chave não volta) e "Desconectar do A2".
+- **Servidor:** funções `pedirConexaoA2`, `guardarChaveA2`, `desconectarA2`;
+  regra: o dono não grava `a2Connection` e só loja conectada cria ou altera
+  oferta. Detalhe: `A2_INTEGRACAO.md` §10.
+- **Conferido em 12/12:** no Moto E com emuladores, "Conectar ao A2" gravou
+  `pedido`. Pelas funções no emulador: oferta antes de conectar negada; dona
+  não guarda chave; chave curta recusada com frase; superadmin guardou e a
+  loja ficou conectada; oferta foi ao A2 falso com a chave; desconectar
+  retirou (`withdrawn: true`) e a oferta seguinte foi negada; a chave não
+  aparece no log. O diálogo do painel-mestre ficou só no teste de widget (o
+  build web não rodou por falta de memória do PC).
+- **Nada publicado.** Para valer no ar: `firebase deploy --only
+  functions,firestore:rules --project loja-digital-ju0714` (só o dono).
+  **Atenção:** com as regras novas, loja sem `a2Connection` não publica
+  oferta; quem já tem chave colada à mão precisa passar pelo "Chave do A2…"
+  uma vez.
 
 ### Rodada 2026-12-11 — textos dos planos: a Loja única é site (tarefa L14, Opus)
 

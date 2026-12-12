@@ -163,6 +163,10 @@ gravar (regra `create: superadmin` em `stores`) é feito pelo servidor.
 - **`enviarOfertaAoA2`** (gatilho em `a2_offers/{id}`, L3): cada oferta
   criada ou alterada vai ao A2; apagada vai como retirada. Detalhes, situação
   do envio (`a2Sync`) e o que configurar: `A2_INTEGRACAO.md` §9.
+- **`pedirConexaoA2`, `guardarChaveA2`, `desconectarA2`** (L11): a loja pede,
+  o painel-mestre guarda a chave do A2, dono ou plataforma desconecta.
+  Situação em `stores/{id}.a2Connection`; oferta só com a loja conectada.
+  `A2_INTEGRACAO.md` §10.
 
 ---
 

@@ -1,3 +1,4 @@
+import 'package:app_loja_digital/models/conexao_a2.dart';
 import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/models/subscription.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -19,12 +20,14 @@ class StoreAccount {
     this.serviceFee = const ServiceFeeConfig(),
     this.mpConnected = false,
     this.closureRequested = false,
-  })  : masters = masters ?? [],
-        planId = planId ?? PlanCatalog.unica.id,
-        subscription = subscription ?? Subscription.startTrial();
+    this.conexaoA2 = const ConexaoA2(),
+  }) : masters = masters ?? [],
+       planId = planId ?? PlanCatalog.unica.id,
+       subscription = subscription ?? Subscription.startTrial();
 
   factory StoreAccount.fromDocument(
-      DocumentSnapshot<Map<String, dynamic>> doc) {
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
     final data = doc.data() ?? <String, dynamic>{};
     return StoreAccount(
       id: doc.id,
@@ -35,11 +38,14 @@ class StoreAccount {
       masters: List<String>.from(data['masters'] as List<dynamic>? ?? []),
       planId: (data['plan'] ?? PlanCatalog.unica.id) as String,
       subscription: Subscription.fromMap(
-          Map<String, dynamic>.from(data['subscription'] as Map? ?? {})),
+        Map<String, dynamic>.from(data['subscription'] as Map? ?? {}),
+      ),
       serviceFee: ServiceFeeConfig.fromMap(
-          (data['serviceFee'] as Map?)?.cast<String, dynamic>()),
+        (data['serviceFee'] as Map?)?.cast<String, dynamic>(),
+      ),
       mpConnected: (data['mpConnected'] ?? false) as bool,
       closureRequested: (data['closureRequested'] ?? false) as bool,
+      conexaoA2: ConexaoA2.fromMap(data['a2Connection']),
     );
   }
 
@@ -67,6 +73,9 @@ class StoreAccount {
 
   /// O dono pediu o encerramento — aguardando a plataforma.
   bool closureRequested;
+
+  /// Conexão com o A2 (L11): gravada só pelas funções, nunca por `toMap`.
+  final ConexaoA2 conexaoA2;
 
   Plan get plan => PlanCatalog.byId(planId);
 
