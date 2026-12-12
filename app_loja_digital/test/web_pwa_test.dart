@@ -154,6 +154,62 @@ void main() {
     });
   });
 
+  group('site único (L9)', () {
+    final plataforma = lojasWeb['plataforma'];
+
+    test('está no catálogo, com a marca InfoRizz Lojas e MULTI_LOJA', () {
+      expect(plataforma, isNotNull);
+      expect(plataforma!.multiLoja, isTrue);
+      expect(plataforma.nome, 'InfoRizz Lojas');
+      expect(plataforma.pastaDoBuild, 'build/web_plataforma');
+      expect(plataforma.alvoDeHosting, 'plataforma');
+    });
+
+    test('é o único site multi-loja; as lojas de um build não mudam', () {
+      expect(lojasWeb.values.where((l) => l.multiLoja).map((l) => l.storeId), [
+        'plataforma',
+      ]);
+      expect(lojasWeb['loja_ju']!.multiLoja, isFalse);
+      expect(lojasWeb['loja_gi']!.multiLoja, isFalse);
+    });
+
+    test('compila com MULTI_LOJA e sem STORE_ID', () {
+      final args = argumentosDoBuild(plataforma!, '/');
+      expect(args, contains('--dart-define=MULTI_LOJA=true'));
+      expect(args.where((a) => a.contains('STORE_ID')), isEmpty);
+      expect(args, containsAllInOrder(['--output', 'build/web_plataforma']));
+    });
+
+    test('loja de um build continua com STORE_ID e sem MULTI_LOJA', () {
+      final args = argumentosDoBuild(lojasWeb['loja_ju']!, '/');
+      expect(args, contains('--dart-define=STORE_ID=loja_ju'));
+      expect(args.where((a) => a.contains('MULTI_LOJA')), isEmpty);
+      expect(args, containsAllInOrder(['--base-href', '/']));
+    });
+
+    test('a tag web-plataforma-v<x> publica o site único', () {
+      expect(lojaDaTag('web-plataforma-v1.0.0')?.storeId, 'plataforma');
+      expect(versaoDaTag('web-plataforma-v1.0.0'), '1.0.0');
+    });
+
+    test('a esteira aceita a tag e manda só o alvo dela', () {
+      // .github/workflows/web.yml: o gatilho das tags e o deploy por alvo.
+      final esteira = File('../.github/workflows/web.yml').readAsStringSync();
+      expect(esteira, contains('tags: ["web-*-v*"]'));
+      expect(esteira, contains(r'--only "hosting:$LOJA"'));
+      // O recorte do nome da loja que o shell faz na tag, e o mesmo em Dart:
+      // mudar um sem o outro quebra aqui.
+      expect(
+        esteira,
+        contains(r'loja="${REF_NAME#web-}"; loja="${loja%%-v*}"'),
+      );
+      const tag = 'web-plataforma-v1.0.0';
+      final loja = tag.substring('web-'.length).split('-v').first;
+      expect(loja, 'plataforma');
+      expect(lojaDaTag(tag)?.storeId, loja);
+    });
+  });
+
   group('firebase.json e .firebaserc', () {
     late List<dynamic> hosting;
     late Map<String, dynamic> alvos;
@@ -247,7 +303,9 @@ void main() {
       // para o site das outras.
       for (final arquivo in ['web/index.html', 'web/manifest.json']) {
         final conteudo = File(arquivo).readAsStringSync();
-        for (final loja in lojasWeb.values) {
+        // O site único é a própria plataforma: a marca padrão de web/ é a
+        // dele de propósito (é a que vale antes do build remendar).
+        for (final loja in lojasWeb.values.where((l) => !l.multiLoja)) {
           expect(conteudo, isNot(contains(loja.nome)), reason: arquivo);
           expect(conteudo, isNot(contains(loja.storeId)), reason: arquivo);
         }

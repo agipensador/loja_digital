@@ -1,4 +1,5 @@
 import type { RepositorioLojas, ResultadoGravacao } from '../src/loja/criar_loja';
+import type { Oferta } from '../src/a2/contrato';
 import type { DocumentoLoja } from '../src/loja/regras';
 
 /**
@@ -40,3 +41,23 @@ export class LojasFalsas implements RepositorioLojas {
 
 export const DONO = { uid: 'u1', token: { email_verified: true } };
 export const OUTRO = { uid: 'u2', token: { email_verified: true } };
+
+/** Como o app grava (`A2Offer.toContract`). */
+export function ofertaDoApp(extra: Oferta = {}): Oferta {
+  return {
+    storeId: 'aal',
+    productId: 'p1',
+    title: 'Caneca do casal',
+    description: 'Caneca de 300 ml',
+    price: 49.9,
+    images: ['https://firebasestorage.googleapis.com/x.jpg'],
+    category: 'presentes',
+    metadata: { variants: [], totalStock: 3 },
+    status: 'pending',
+    reviewNote: '',
+    source: 'loja_digital',
+    contractVersion: 1,
+    updatedAt: { toDate: () => new Date('2026-12-11T10:00:00Z') },
+    ...extra,
+  };
+}

@@ -54,14 +54,20 @@ Future<void> main(List<String> argumentos) async {
   stdout.writeln('''
 ==> Pronto: ${pasta.path}
 
-Para ver antes de publicar:
-  (cd ${pasta.path} && python -m http.server 8000)
+${loja.multiLoja ? _verSiteUnico : 'Para ver antes de publicar:\n  (cd ${pasta.path} && python -m http.server 8000)'}
 
 Para publicar (quem tem permissão):
   firebase deploy --only hosting:${loja.alvoDeHosting} --project $_projeto''');
 }
 
 const _projeto = 'loja-digital-ju0714';
+
+/// O site único precisa que `/<slug>` caia no `index.html` (o rewrite do
+/// Hosting): o `http.server` do Python devolve 404 ali.
+const _verSiteUnico = '''
+Para ver antes de publicar (com o rewrite de /<slug>, como no ar):
+  firebase serve --only hosting:plataforma --project $_projeto
+  abra http://localhost:5000/ e http://localhost:5000/loja_ju''';
 
 String get _ajuda => '''
 Uso:
@@ -77,16 +83,7 @@ Lojas: ${lojasWeb.keys.join(', ')}''';
 
 /// `flutter build web` da loja, com a saída aparecendo ao vivo.
 Future<int> _compilar(LojaWeb loja, String baseHref) async {
-  final argumentos = [
-    'build',
-    'web',
-    '--release',
-    '--dart-define=STORE_ID=${loja.storeId}',
-    '--base-href',
-    baseHref,
-    '--output',
-    loja.pastaDoBuild,
-  ];
+  final argumentos = argumentosDoBuild(loja, baseHref);
   stdout.writeln('==> flutter ${argumentos.join(' ')}');
   // runInShell porque no Windows `flutter` é um .bat.
   final processo = await Process.start(
@@ -193,5 +190,6 @@ class _Opcoes {
     logo: loja.logo,
     corTema: loja.corTema,
     corFundo: loja.corFundo,
+    multiLoja: loja.multiLoja,
   );
 }

@@ -342,9 +342,22 @@ service cloud.firestore {
         !('a2Sync' in request.resource.data);
       allow update: if isMaster(resource.data.storeId) &&
         request.resource.data.storeId == resource.data.storeId &&
+        // O produto é o id da oferta no A2 (L3): trocar aqui deixaria a
+        // oferta antiga no A2 sem retirada nenhuma.
+        request.resource.data.get('productId', null) == resource.data.get('productId', null) &&
         !changed().hasAny(['a2Sync']) &&
         semDecisaoDoA2(request.resource.data);
       allow delete: if isMaster(resource.data.storeId);
+    }
+
+    // ------------------------------------------------------------------
+    // Segredos da plataforma (L3): a chave de cada loja no A2 mora em
+    // `platform_secrets/a2/stores/{storeId}` e só o servidor lê (Admin SDK).
+    // Nem o superadmin lê pelo app: a chave é colada uma vez e nunca mais
+    // aparece em tela (ficha LOJA-plataforma-e-A2, regra 4).
+    // ------------------------------------------------------------------
+    match /platform_secrets/{doc=**} {
+      allow read, write: if false;
     }
 
     // Bloqueia qualquer caminho não previsto (inclui as coleções antigas

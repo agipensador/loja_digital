@@ -257,6 +257,34 @@ describe('a dona não mexe na própria situação, plano e assinatura', () => {
 });
 
 // ---------------------------------------------------------------------------
+describe('chave da loja no A2 (L3)', () => {
+  const CAMINHO = 'platform_secrets/a2/stores/lojaA';
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), CAMINHO), { chave: 'segredo' });
+    });
+  });
+
+  test('ninguém lê pelo app: nem a dona, nem a equipe, nem o superadmin', async () => {
+    for (const quem of [null, 'joao', 'donaA', 'func1', 'admin']) {
+      await assertFails(getDoc(doc(db(quem), CAMINHO)));
+    }
+  });
+
+  test('ninguém grava pelo app (nem troca a chave de outra loja)', async () => {
+    for (const quem of ['donaA', 'donaB', 'admin']) {
+      await assertFails(setDoc(doc(db(quem), CAMINHO), { chave: 'outra' }));
+      await assertFails(setDoc(doc(db(quem), 'platform_secrets/a2/stores/nova'), { chave: 'x' }));
+      await assertFails(deleteDoc(doc(db(quem), CAMINHO)));
+    }
+  });
+
+  test('a lista de chaves também é negada', async () => {
+    await assertFails(getDocs(collection(db('admin'), 'platform_secrets/a2/stores')));
+  });
+});
+
 describe('ofertas A2', () => {
   test('sem login não lê oferta', async () => {
     await assertFails(getDoc(doc(db(null), 'a2_offers/ofA')));
@@ -291,6 +319,12 @@ describe('ofertas A2', () => {
         contractVersion: 1,
       }),
     );
+  });
+
+  test('dona não troca o produto de uma oferta (L3)', async () => {
+    await assertFails(updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { productId: 'outro' }));
+    // controle: mudar o título continua valendo
+    await assertSucceeds(updateDoc(doc(db('donaA'), 'a2_offers/ofA'), { title: 'Novo título' }));
   });
 
   test('dona não aprova a própria oferta A2', async () => {

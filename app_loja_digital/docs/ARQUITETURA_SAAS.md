@@ -160,6 +160,9 @@ gravar (regra `create: superadmin` em `stores`) é feito pelo servidor.
 - **Deploy: só o dono.** Projeto no Blaze (já está). Antes, `firebase
   login:list`; depois `firebase deploy --only functions --project
   loja-digital-ju0714`. A tela que chama a função é a L8.
+- **`enviarOfertaAoA2`** (gatilho em `a2_offers/{id}`, L3): cada oferta
+  criada ou alterada vai ao A2; apagada vai como retirada. Detalhes, situação
+  do envio (`a2Sync`) e o que configurar: `A2_INTEGRACAO.md` §9.
 
 ---
 

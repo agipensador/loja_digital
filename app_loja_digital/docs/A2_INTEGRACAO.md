@@ -163,7 +163,7 @@ checkout acontecer na loja certa.
 | Contrato `A2Offer`                                     | Loja        | ✅ Pronto       |
 | Publicar até 10 produtos (outbox `a2_offers`)          | Loja        | ✅ Pronto       |
 | Tela admin "Publicar no A2" + status                   | Loja        | ✅ Pronto       |
-| Cloud Function de push loja → A2                       | Loja        | ⏳ A fazer      |
+| Cloud Function de push loja → A2 (`enviarOfertaAoA2`)  | Loja        | ✅ L3 (§9)      |
 | Modelos `Store` e `Offer` (Amplify Data)               | A2 backend  | ⏳ A fazer      |
 | Endpoint de ingestão (`ingestOffer` + API key p/ loja) | A2 backend  | ⏳ A fazer      |
 | Tela de moderação (aprovar/reprovar)                   | A2 app      | ⏳ A fazer      |
@@ -184,3 +184,88 @@ checkout acontecer na loja certa.
 > Tudo isso mantém a regra do documento mestre: **o A2 nunca acessa a loja
 > diretamente**; a conversa é sempre pelo contrato Offer, via um endpoint, com
 > a loja identificada por `storeId` + API key.
+
+---
+
+## 9. O servidor da Loja envia a oferta (L3, 11/12/2026)
+
+`functions/src/a2/`, função `enviarOfertaAoA2` (gatilho em `a2_offers/{id}`,
+`southamerica-east1`).
+
+**Quando envia**
+- Oferta criada ou alterada → `POST <A2_OFFER_INGEST_URL>` com
+  `x-store-key` e o contrato: o conteúdo do documento, `currency: "BRL"`,
+  `withdrawn: false` e `url` = página do produto no site único
+  (`https://lojas.inforizz.com/<loja>#/produto/<id>`). `status` e
+  `reviewNote` nunca vão: são do A2. Mais de 10 imagens: vão as 10
+  primeiras (o A2 recusa a oferta inteira acima disso).
+- Oferta apagada → o mesmo contrato com `withdrawn: true` (o A2 tira o
+  produto da vitrine). Tirou e pôs de novo: a retirada para assim que a
+  oferta nova aparece e, se ela chegou ao A2 antes da retirada, a oferta
+  nova é mandada de novo por último. Apagada enquanto a publicação ainda
+  tentava: a função manda a retirada por último.
+- Gravação que mexe em `a2Sync` **nunca** envia: é a própria função (o laço).
+- Gravação do resultado do A2 (`status`, `reviewNote` — L10) **nunca** envia.
+- Gravação sem conteúdo novo (só `updatedAt`)
+  envia **só** se a oferta nunca passou pelo envio ou parou em `falhou`,
+  `conflito`, `nao_autorizada`, `sem_chave`, `sem_configuracao` ou
+  `loja_inativa`. É o "Tentar de novo": regravar a oferta (o botão da tela
+  vem na L10). Até lá, despublicar e publicar de novo faz o mesmo.
+- Uma execução faz no máximo uma volta publicar ↔ retirar (o lojista
+  tirando e pondo o mesmo produto enquanto o A2 falha); a mudança seguinte
+  tem o seu próprio gatilho.
+- Envia sempre o documento como está na hora; se ele mudar durante o envio,
+  manda de novo (a execução mais lenta não deixa o A2 com o conteúdo velho).
+
+**Situação do envio** — `a2_offers/{id}.a2Sync = {estado, erro, em, tentativas}`
+(só o servidor grava; regra do app recusa). `erro` é a frase para o
+lojista (a tela passa a mostrar na L10).
+
+| `estado` | Quando | Repete? |
+|---|---|---|
+| `enviada` | o A2 respondeu 2xx | — |
+| `recusada` | 400: `erro` traz os erros do A2 | não |
+| `nao_autorizada` | 401/403: chave trocada ou loja desligada no A2 (ou teto) | não |
+| `conflito` | 409: a oferta mudou no A2 no meio | não |
+| `falhou` | rede, 429, 5xx: 5 tentativas (esperas de 2, 4, 8 e 16 s) | já repetiu |
+| `loja_inativa` | `stores/{id}.active != true` | não envia |
+| `sem_chave` | a loja não tem chave do A2 | não envia |
+| `sem_configuracao` | `A2_OFFER_INGEST_URL` vazia | não envia |
+
+A retirada vai mesmo com a loja desativada: é ela que tira a loja da
+vitrine do A2 (ficha, regra 3). Como o documento já não existe, a retirada
+não grava situação: retirada que não chegou vira **erro** no log da função
+(`a2: <id> retirada → falhou`), para alguém reenviar.
+
+`loja_inativa` vale quando `stores/{id}.active` não é `true` (igual à regra
+`storeActive`); loja antiga sem o campo conta como desativada.
+
+**Ainda não:** reativar a loja, colar a chave ou configurar a URL não
+reenvia sozinho as ofertas paradas, nem as que já existiam antes do
+deploy: cada uma vai quando for regravada. O teto de ofertas por loja ainda
+é só da tela (L10 troca o "10" pelo teto do A2); o `productId` de uma
+oferta não muda (regra, testada).
+
+**O que o dono configura (uma vez)**
+1. No A2, emitir a chave da loja: `npm run key:issue -- --store-key <loja> …`
+   (A2j). O comando imprime a chave (uma vez) e a `offerIngestUrl`.
+2. Gravar a chave em `platform_secrets/a2/stores/<loja>`, campo `chave`
+   (console do Firebase → Firestore). Se a chave foi emitida com outro
+   `--store-key`, pôr também o campo `storeKey`. Nenhum aparelho lê esse
+   caminho (regra `false`, testada em `test_rules/`); a L11 troca este passo
+   pelo painel-mestre.
+3. Criar `functions/.env.loja-digital-ju0714` (fica fora do git) com as
+   duas linhas:
+   ```
+   A2_OFFER_INGEST_URL=<offerIngestUrl>
+   LOJAS_SITE_URL=https://lojas.inforizz.com
+   ```
+   A URL não é segredo: quem protege a porta é a chave. **Sem o arquivo, o
+   deploy pergunta os dois valores** (e falha se não houver terminal); dar
+   Enter na URL deixa o envio desligado (`sem_configuracao`).
+4. `firebase deploy --only functions --project loja-digital-ju0714`. A região
+   da função tem de ser a do Firestore: se o banco não estiver em
+   `southamerica-east1`, o deploy recusa e diz qual usar.
+
+**Testes:** `functions/test/a2_*.test.ts` (contrato, envio com banco e
+rede falsos, portas reais com Firestore falso) e `test_rules/` (a chave).

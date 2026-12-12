@@ -1,7 +1,7 @@
 {
   "name": "loja-digital-functions",
   "private": true,
-  "description": "Cloud Functions da plataforma InfoRizz Lojas. Hoje: criarLoja (L6).",
+  "description": "Cloud Functions da plataforma InfoRizz Lojas. Hoje: criarLoja (L6) e enviarOfertaAoA2 (L3).",
   "main": "lib/src/index.js",
   "engines": {
     "node": "22"
