@@ -13,6 +13,12 @@ import { paraHttpsError } from './erros_http';
 import { criarLoja as criarLojaCaso } from './loja/criar_loja';
 import { FirestoreLojas } from './loja/firestore_lojas';
 import { ErroLoja } from './loja/regras';
+import { FirestoreRecebimento } from './recebimento/firestore_recebimento';
+import { ErroRecebimento } from './recebimento/pix';
+import {
+  guardarPixDaLoja as guardarPix,
+  liberarRecebimento as liberarRecebimentoCaso,
+} from './recebimento/recebimento';
 
 initializeApp();
 
@@ -48,6 +54,27 @@ export const pedirConexaoA2 = conexao('pedirConexaoA2', pedirConexao);
 export const guardarChaveA2 = conexao('guardarChaveA2', guardarChave);
 /** `desconectarA2({storeId})` → `{estado, retiradas}` (dono, sócio ou superadmin). */
 export const desconectarA2 = conexao('desconectarA2', desconectar);
+
+// Receber por Pix (L20): o dono ou sócio guarda o Pix da loja; o painel-mestre
+// libera. A chave fica em `stores/{id}/recebimento/pix`, nunca no log.
+function recebimento<T>(
+  nome: string,
+  caso: (repo: FirestoreRecebimento, auth: { uid?: unknown } | undefined, dados: unknown) => Promise<T>,
+) {
+  return onCall({ region: REGIAO }, async (req) => {
+    try {
+      return await caso(new FirestoreRecebimento(getFirestore()), req.auth, req.data);
+    } catch (e) {
+      if (!(e instanceof ErroRecebimento)) console.error(`${nome}: erro inesperado`, e instanceof Error ? e.message : e);
+      throw paraHttpsError(e);
+    }
+  });
+}
+
+/** `guardarPixDaLoja({storeId, tipo, chave, recebedor, cidade, whatsapp})` → `{liberado}` (dono ou sócio). */
+export const guardarPixDaLoja = recebimento('guardarPixDaLoja', guardarPix);
+/** `liberarRecebimento({storeId, liberar})` → `{liberado}` (só superadmin). */
+export const liberarRecebimento = recebimento('liberarRecebimento', liberarRecebimentoCaso);
 
 // Envio ao A2 (L3). A URL vem do `npm run key:issue` do A2 (ela não é
 // segredo: quem protege a porta é a chave de cada loja). Vazia = desligado,
