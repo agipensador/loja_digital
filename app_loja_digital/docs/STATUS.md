@@ -4,10 +4,19 @@
 > o que já funciona, o que falta e o que só você (Giovanni) precisa fazer.
 > Detalhe técnico completo e checklist por fase: [ARQUITETURA_SAAS.md](ARQUITETURA_SAAS.md).
 
-**Última atualização:** 2026-12-12
+**Última atualização:** 2026-12-14
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
+
+### Rodada 2026-12-14 — a conta do pedido e o código Pix no servidor (tarefa L21, agente)
+- **Funções puras novas** em `functions/src/pedido/` (sem Firestore, sem
+  callable): `calcularPedido` (`conta.ts`) refaz itens, frete e total com os
+  dados do banco; `montarPix` (`brcode.ts`) monta o código Pix copia-e-cola.
+  Detalhe em [PAGAMENTOS.md](PAGAMENTOS.md), seção "Pix direto".
+- Ainda não muda nada para quem usa: a `criarPedido` (L22) é quem vai
+  chamá-las. Nada a publicar.
+- Testes: `cd functions && npm test` — 154 verdes (33 novos).
 
 ### Rodada 2026-12-12 — "Conectar ao A2" (tarefa L11, Opus)
 - **Loja:** em "Publicar no A2", sem conexão aparece "Conectar ao A2";
