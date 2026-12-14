@@ -256,6 +256,29 @@ describe('calcularPedido — frete', () => {
     }
   });
 
+  it('entrega própria: endereço em outra UF que a da unidade não cai na área (como o zoneFor do app)', () => {
+    const unidade = { id: 'principal', offersOwnDelivery: true, state: 'RS' };
+    const fora = calcularPedido(
+      entrada({ metodo: 'entrega_propria', unidade, endereco: { bairro: 'Centro', cidade: 'Sao Leopoldo', estado: 'SP' } }),
+    );
+    assert.deepEqual(fora, { ok: false, motivo: 'entrega_indisponivel' });
+    const dentro = calcularPedido(
+      entrada({ metodo: 'entrega_propria', unidade, endereco: { bairro: 'Centro', cidade: 'Sao Leopoldo', estado: ' rs ' } }),
+    );
+    assert.ok(dentro.ok);
+    // Unidade sem UF (formato antigo) não restringe.
+    assert.ok(calcularPedido(entrada({ metodo: 'entrega_propria', endereco: { cidade: 'Sao Leopoldo', estado: 'SP' } })).ok);
+  });
+
+  it('pid com nome de propriedade de objeto (constructor, __proto__) é produto_sumiu', () => {
+    for (const pid of ['constructor', '__proto__', 'toString']) {
+      assert.deepEqual(calcularPedido(entrada({ itens: [{ pid, size: 'P', quantity: 1 }] })), {
+        ok: false,
+        motivo: 'produto_sumiu',
+      });
+    }
+  });
+
   it('área sem locationId é da unidade padrão', () => {
     const r = calcularPedido(
       entrada({ metodo: 'entrega_propria', areas: [{ fee: 6.5, districts: ['Sao Leopoldo'] }] }),

@@ -47,6 +47,8 @@ export interface ProdutoDoBanco {
 /** `locations/{id}` (a unidade que atende), com o id do documento. */
 export interface UnidadeDoBanco {
   id: string;
+  /** UF da unidade; vazia (formato antigo) não restringe a entrega própria. */
+  state?: unknown;
   offersPickup?: unknown;
   offersShipping?: unknown;
   offersOwnDelivery?: unknown;
@@ -70,8 +72,8 @@ export interface EntradaDaConta {
   unidade: UnidadeDoBanco;
   /** Áreas de entrega própria da loja (as de outra unidade são ignoradas). */
   areas: AreaDoBanco[];
-  /** Endereço de entrega: só bairro e cidade importam para a área. */
-  endereco: { bairro?: string; cidade?: string };
+  /** Endereço de entrega: bairro e cidade escolhem a área; a UF tem de ser a da unidade. */
+  endereco: { bairro?: string; cidade?: string; estado?: string };
   metodo: string;
 }
 
@@ -167,6 +169,9 @@ function frete(e: EntradaDaConta): number | null {
       return bool(u.offersUber, false) ? centavos(u.uberFee ?? 0) : null;
     case 'entrega_propria': {
       if (!bool(u.offersOwnDelivery, false)) return null;
+      // Igual a `DeliveryZonesManager.zoneFor`: área nunca cai em outro estado.
+      const ufDaUnidade = texto(u.state).trim().toUpperCase();
+      if (ufDaUnidade !== '' && ufDaUnidade !== (e.endereco.estado ?? '').trim().toUpperCase()) return null;
       const bairro = normalizarLugar(e.endereco.bairro ?? '');
       const cidade = normalizarLugar(e.endereco.cidade ?? '');
       const area = e.areas.find((a) => {
@@ -205,7 +210,7 @@ export function calcularPedido(e: EntradaDaConta): ResultadoDaConta {
   let produtosCentavos = 0;
   for (const i of juntos.values()) {
     if (i.quantity > QUANTIDADE_MAX) return { ok: false, motivo: 'quantidade_invalida' };
-    const p = i.pid === '' ? undefined : e.produtos[i.pid];
+    const p = i.pid === '' || !Object.hasOwn(e.produtos, i.pid) ? undefined : e.produtos[i.pid];
     if (!p || p.deleted === true) return { ok: false, motivo: 'produto_sumiu' };
     const nome = texto(p.name);
     const tamanhos = Array.isArray(p.sizes) ? (p.sizes as TamanhoDoBanco[]) : [];

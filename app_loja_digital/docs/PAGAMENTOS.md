@@ -88,7 +88,8 @@ Código em `functions/src/pedido/`. Não leem nem gravam o banco: a
   (`conta.ts`). `itens` é o que o cliente escolheu (`pid`, `size`,
   `quantity`); `produtos` são os `products/{pid}` lidos do banco; `unidade`
   é a `locations/{id}` que atende (com o `id`); `areas` são as
-  `deliveryZones` da loja; `endereco` traz `bairro` e `cidade`. Devolve
+  `deliveryZones` da loja; `endereco` traz `bairro`, `cidade` e `estado`
+  (UF). Devolve
   `itens` (nome, preço e imagem do banco, `locationId` da unidade),
   `productsPrice`, `deliveryPrice`, `serviceFee: 0`, `platformFee: 0` e
   `price`, ou `{ok: false, motivo, item?}`.
@@ -99,7 +100,8 @@ Código em `functions/src/pedido/`. Não leem nem gravam o banco: a
   - Frete: `retirada` 0; `correios` = `shippingFee`; `uber` = `uberFee` (a
     estimativa por distância não entra); `entrega_propria` = `fee` da
     primeira área **ativa**, **da mesma unidade**, que tenha o bairro ou a
-    cidade (sem acento e sem maiúsculas). Padrões do app: sem o campo,
+    cidade (sem acento e sem maiúsculas); se a unidade tem `state`, a UF do
+    endereço tem de ser a mesma (como o `zoneFor` do app). Padrões do app: sem o campo,
     retirada e Correios valem, motoboy e entrega própria não.
   - Motivos: `pedido_vazio`; `quantidade_invalida` (0, negativa, quebrada,
     acima de 99, ou passando de 99 depois de somar); `produto_sumiu` (não
