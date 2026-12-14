@@ -130,7 +130,10 @@ service cloud.firestore {
         !changed().hasAny(['ownerUid', 'mpConnected',
                            'active', 'plan', 'subscription',
                            // Conexão com o A2 (L11): só as funções.
-                           'a2Connection']) &&
+                           'a2Connection',
+                           // Recebe por Pix (L20): só liberarRecebimento
+                           // e guardarPixDaLoja (trocar a chave desliga).
+                           'recebePix']) &&
         request.resource.data.get('serviceFee', {}).get('amount', 0.99) ==
           resource.data.get('serviceFee', {}).get('amount', 0.99));
 
@@ -154,6 +157,15 @@ service cloud.firestore {
       // ---- Tokens OAuth do Mercado Pago: só o backend (Admin SDK) ----
       match /private/{doc=**} {
         allow read, write: if false;
+      }
+
+      // ---- Pix em que a loja recebe (L20): `recebimento/pix` ----
+      // A chave e o WhatsApp não vão para o documento público da loja. Só o
+      // dono/sócio e o painel-mestre leem (funcionário, não); só as funções
+      // gravam (guardarPixDaLoja, liberarRecebimento).
+      match /recebimento/{doc} {
+        allow read: if isMaster(storeId) || isSuperAdmin();
+        allow write: if false;
       }
 
       // ---- Funcionários ----

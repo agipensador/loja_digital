@@ -332,6 +332,60 @@ describe('chave da loja no A2 (L3)', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+describe('Pix em que a loja recebe (L20)', () => {
+  const PIX = 'stores/lojaB/recebimento/pix';
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), PIX), {
+        tipo: 'aleatoria',
+        chave: '123e4567-e89b-42d3-a456-426614174000',
+        whatsapp: '5511912345678',
+        liberado: false,
+      });
+    });
+  });
+
+  test('a dona e o painel-mestre leem', async () => {
+    await assertSucceeds(getDoc(doc(db('donaB'), PIX)));
+    await assertSucceeds(getDoc(doc(db('admin'), PIX)));
+  });
+
+  test('funcionário, cliente, dona de outra loja e quem não entrou não leem', async () => {
+    for (const quem of [null, 'cliB', 'func1', 'donaA']) {
+      await assertFails(getDoc(doc(db(quem), PIX)));
+    }
+  });
+
+  test('ninguém grava pelo app: nem a dona (não se libera), nem o painel', async () => {
+    for (const quem of ['donaB', 'admin', 'func1', 'donaA']) {
+      await assertFails(updateDoc(doc(db(quem), PIX), { liberado: true }));
+      await assertFails(setDoc(doc(db(quem), 'stores/lojaA/recebimento/pix'), { chave: 'x' }));
+      await assertFails(deleteDoc(doc(db(quem), PIX)));
+    }
+  });
+
+  test('a dona não liga nem desliga o recebePix da loja', async () => {
+    await assertFails(updateDoc(doc(db('donaB'), 'stores/lojaB'), { recebePix: true }));
+    await env.withSecurityRulesDisabled((c) =>
+      updateDoc(doc(c.firestore(), 'stores/lojaB'), { recebePix: true }),
+    );
+    await assertFails(updateDoc(doc(db('donaB'), 'stores/lojaB'), { recebePix: false }));
+    // Controle: o resto da loja ela continua editando.
+    await assertSucceeds(updateDoc(doc(db('donaB'), 'stores/lojaB'), { name: 'Loja B nova' }));
+  });
+
+  test('o recebePix é público (o site sabe se a loja vende), a chave não', async () => {
+    await env.withSecurityRulesDisabled((c) =>
+      updateDoc(doc(c.firestore(), 'stores/lojaB'), { recebePix: true }),
+    );
+    const loja = await assertSucceeds(getDoc(doc(db(null), 'stores/lojaB')));
+    assert.equal(loja.get('recebePix'), true);
+    assert.equal(loja.get('chave'), undefined);
+  });
+});
+
 describe('ofertas A2', () => {
   test('sem login não lê oferta', async () => {
     await assertFails(getDoc(doc(db(null), 'a2_offers/ofA')));

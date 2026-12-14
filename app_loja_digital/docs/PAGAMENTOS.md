@@ -125,3 +125,36 @@ Código em `functions/src/pedido/`. Não leem nem gravam o banco: a
   - O CRC é conferido no teste contra o exemplo de QR estático do Manual de
     Padrões para Iniciação do Pix (1D3D) e o valor de checagem do catálogo
     de CRC (29B1).
+
+### Onde a loja recebe (L20 — servidor pronto em 14/12/2026, sem tela)
+
+- **`stores/{id}/recebimento/pix`** — `tipo` (`cpf`, `cnpj`, `email`,
+  `celular`, `aleatoria`), `chave`, `recebedor`, `cidade`, `whatsapp` (só
+  dígitos, com 55), `liberado`, `liberadoPor` (uid do superadmin, ou `null`
+  depois de uma troca), `liberadoEm`, `atualizadoEm`. Lido só pelo dono/sócio
+  e pelo superadmin; gravado só pelas funções (regra).
+- **`stores/{id}.recebePix`** (público) — `true` só com o recebimento
+  liberado. O dono não altera (regra). A chave nunca vai para o documento
+  público nem para o log.
+- **`guardarPixDaLoja({storeId, tipo, chave, recebedor, cidade, whatsapp})`
+  → `{liberado}`** — só dono ou sócio (nem o superadmin informa pela loja).
+  Formato: CPF e CNPJ com dígito verificador (máscara sai); e-mail até 77;
+  celular vira `+55DD9XXXXXXXX` (com ou sem DDI); aleatória é UUID (em
+  minúsculas); WhatsApp sem DDI ganha o 55 (fixo vale); recebedor até 25 e
+  cidade até 15 letras, espaços repetidos viram um. Trocar o tipo, a chave
+  ou o recebedor de loja liberada grava `liberado: false` e
+  `recebePix: false`; mudar só WhatsApp ou cidade mantém a liberação.
+- **`liberarRecebimento({storeId, liberar})` → `{liberado}`** — só
+  superadmin. Liberar sem chave → `sem_chave`. Grava `liberado`,
+  `liberadoPor`, `liberadoEm` no Pix e `recebePix` na loja, na mesma
+  transação. Desligar loja sem chave só garante `recebePix: false`.
+- **Motivos de recusa** (em `details.motivo`): `sem_login`, `loja_invalida`,
+  `loja_nao_existe`, `so_dono`, `so_plataforma`, `tipo_invalido`,
+  `chave_invalida`, `recebedor_invalido`, `cidade_invalida`,
+  `whatsapp_invalido`, `pedido_invalido`, `sem_chave`, `falha_temporaria`.
+- Código: `functions/src/recebimento/` (regra pura em `pix.ts`, casos em
+  `recebimento.ts`, banco em `firestore_recebimento.ts`).
+- **Falta:** `criarPedido` (L22, junta a L20 com a conta e o código Pix da
+  L21, acima), as telas "Receber por Pix" e "Liberar" (L23). Nada publicado:
+  para valer no ar, `firebase deploy --only functions,firestore:rules` (só o
+  dono).

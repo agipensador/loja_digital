@@ -18,6 +18,16 @@
   chamá-las. Nada a publicar.
 - Testes: `cd functions && npm test` — 154 verdes (33 novos).
 
+### Rodada 2026-12-14 — a loja guarda o Pix e a InfoRizz libera (tarefa L20, agente)
+- **Servidor:** funções `guardarPixDaLoja` (dono ou sócio) e
+  `liberarRecebimento` (só superadmin). O Pix mora em
+  `stores/{id}/recebimento/pix`; a loja pública ganha só `recebePix`.
+  Trocar chave ou recebedor de loja liberada desliga a liberação.
+- **Regras:** `recebimento/` lido pelo dono/sócio e pelo superadmin,
+  ninguém grava pelo app; o dono não altera `recebePix`.
+- **Sem tela ainda** (L23). Detalhe: `PAGAMENTOS.md`, "Pix direto".
+- **Nada publicado.** As regras novas não mudam nada do que já existe.
+
 ### Rodada 2026-12-12 — "Conectar ao A2" (tarefa L11, Opus)
 - **Loja:** em "Publicar no A2", sem conexão aparece "Conectar ao A2";
   pedido, mostra a data; conectada, a lista de sempre e "Desconectar do A2".
