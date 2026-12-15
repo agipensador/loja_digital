@@ -570,6 +570,7 @@ describe('clientes por loja (L30)', () => {
     photoUrl: '',
     createdAt: 1,
     lastSeenAt: 1,
+    emailVerificado: true,
     ...extra,
   });
   const semRegra = (fn) => env.withSecurityRulesDisabled((c) => fn(c.firestore()));
@@ -577,6 +578,9 @@ describe('clientes por loja (L30)', () => {
   const pedido = (uid) => ({ user: uid, locationId: 'principal' });
 
   beforeEach(async () => {
+    // O app sempre cria users/{uid} antes de a pessoa entrar numa loja.
+    await pôr('users/ana', { name: 'Ana', email: EMAIL });
+    await pôr('users/bia', { name: 'Bia', email: 'bia@x.com' });
     // Funcionária da B com "Ver clientes" ligada; func1 (só pedidos) não tem.
     await pôr('stores/lojaB/staff/func2', { perms: { customers: true }, locationIds: [] });
     await pôr('stores/lojaA/customers/bia', { name: 'Bia', email: 'bia@x.com' });
@@ -598,15 +602,53 @@ describe('clientes por loja (L30)', () => {
     assert.deepEqual(listaB.docs.map((d) => d.id).sort(), ['ana', 'bia']);
   });
 
-  test('pessoa sem documento em users/ entra (a regra não quebra)', async () => {
-    // Ana não tem users/ana: é o caso de erro da ficha.
-    await assertSucceeds(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro()));
+  // Revisão da L30 (Head): sem users/{uid} a pessoa sumiria do painel e não
+  // poderia ser bloqueada. Negado, sem erro de avaliação; apagar continua livre.
+  test('sem documento em users/: não entra, não atualiza, não é cliente; apaga o seu', async () => {
+    await semRegra((f) => deleteDoc(doc(f, 'users/ana')));
+    await assertFails(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro()));
+    await pôr('stores/lojaA/customers/ana', cadastro());
+    await assertFails(updateDoc(doc(ana(), 'stores/lojaA/customers/ana'), { lastSeenAt: 2 }));
+    await assertFails(setDoc(doc(ana(), 'stores/lojaA/orders/novo'), pedido('ana')));
+    await assertSucceeds(deleteDoc(doc(ana(), 'stores/lojaA/customers/ana')));
   });
 
-  test('o e-mail do login com maiúsculas ainda bate', async () => {
+  test('o login com maiúsculas grava o e-mail em minúsculas', async () => {
     const maiusc = db('ana', { email: 'Ana@X.com', email_verified: true });
-    await assertSucceeds(
-      setDoc(doc(maiusc, 'stores/lojaA/customers/ana'), cadastro({ email: 'ANA@x.com' })),
+    const ref = doc(maiusc, 'stores/lojaA/customers/ana');
+    await assertFails(setDoc(ref, cadastro({ email: 'Ana@X.com' })));
+    await assertFails(setDoc(ref, cadastro({ email: 'ANA@x.com' })));
+    await assertSucceeds(setDoc(ref, cadastro({ email: 'ana@x.com' })));
+  });
+
+  // Revisão da L30 (Head): o cadastro diz se o e-mail foi confirmado, e o
+  // valor vem do login (não dá para forjar). A L31 só põe na equipe quem tem true.
+  test('emailVerificado: login não confirmado grava false, não true', async () => {
+    const naoConf = db('ana', { email: EMAIL, email_verified: false });
+    const ref = doc(naoConf, 'stores/lojaA/customers/ana');
+    await assertFails(setDoc(ref, cadastro({ emailVerificado: true })));
+    await assertSucceeds(setDoc(ref, cadastro({ emailVerificado: false })));
+    await assertFails(updateDoc(ref, { emailVerificado: true }));
+  });
+
+  test('emailVerificado: login confirmado não grava false', async () => {
+    await assertFails(
+      setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro({ emailVerificado: false })),
+    );
+  });
+
+  test('emailVerificado: token sem o campo conta como não confirmado', async () => {
+    const semCampo = db('ana', { email: EMAIL });
+    const ref = doc(semCampo, 'stores/lojaA/customers/ana');
+    await assertFails(setDoc(ref, cadastro({ emailVerificado: true })));
+    await assertSucceeds(setDoc(ref, cadastro({ emailVerificado: false })));
+  });
+
+  test('emailVerificado é obrigatório e booleano', async () => {
+    const { emailVerificado, ...semOCampo } = cadastro();
+    await assertFails(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), semOCampo));
+    await assertFails(
+      setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro({ emailVerificado: 'true' })),
     );
   });
 

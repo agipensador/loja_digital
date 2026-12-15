@@ -11,7 +11,8 @@
 
 ### Rodada 2026-12-15 — cada loja tem os seus clientes (tarefa L30, Opus)
 - **Regras:** cliente agora é `stores/{id}/customers/{uid}` (a própria pessoa
-  cria, com o e-mail do login, em loja ativa e conta não bloqueada); a mesma
+  cria, com o e-mail do login em minúsculas e `emailVerificado` igual ao do
+  login, em loja ativa, com perfil em `users/` e conta não bloqueada); a mesma
   conta pode ser cliente de várias lojas. Leem o dono, o superadmin e o
   funcionário com a permissão nova `customers`. Carrinho e favoritos dentro
   do cliente, só da pessoa. A equipe deixa de ler `users/{uid}`;

@@ -122,7 +122,9 @@ stores/{storeId}
   locations/{id}             ← lojas físicas (o antigo "stores")
   counters/ordercounter
   customers/{uid}            ← cliente DESTA loja (L30): name, email (= o do
-                               login), photoUrl, createdAt, lastSeenAt
+                               login, em minúsculas), emailVerificado (bool,
+                               = email_verified do login), photoUrl,
+                               createdAt, lastSeenAt
     cart/ favorites/         ← só a própria pessoa (nem dono, nem equipe)
 users/{uid}
   name, email, blocked       ← a conta (blocked: só o painel grava)
@@ -137,10 +139,14 @@ platform/
 
 **Clientes por loja (L30, 15/12; regras em `firestore.rules`):**
 - `customers/{uid}`: só a própria pessoa cria, atualiza e apaga; só os campos
-  acima; `email` igual ao do login (sem diferença de maiúsculas); criar e
-  atualizar pedem loja ativa e conta não bloqueada (`users/{uid}.blocked`;
-  conta sem documento em `users/` não está bloqueada). Apagar vale sempre
-  (exclusão da conta).
+  acima; `email` igual ao do login, gravado sempre em minúsculas;
+  `emailVerificado` obrigatório e igual ao `email_verified` do login (token
+  sem o campo = false), então não dá para forjar. Cliente com e-mail não
+  confirmado entra na loja, mas a equipe (L31) só aceita quem tem `true`.
+  Criar e atualizar pedem loja ativa e conta com perfil em `users/{uid}` e
+  não bloqueada (`blocked`); sem o perfil é negado, porque quem apaga o
+  próprio perfil sumiria do painel e não poderia ser bloqueado. Apagar o
+  cadastro vale sempre (exclusão da conta).
 - Leem: a pessoa, o dono/sócio, o superadmin e o funcionário com a permissão
   `customers` ("Ver clientes", desligada de fábrica). Listar só pelo caminho
   da loja: não há regra de collectionGroup para `customers`.

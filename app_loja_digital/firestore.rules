@@ -71,11 +71,12 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(request.auth.uid);
     }
 
-    // Conta bloqueada pela plataforma (users/{uid}.blocked, L12). Pessoa sem
-    // documento em users/ não está bloqueada: o exists() vem antes do get()
-    // para a regra não falhar por erro de avaliação.
+    // Conta com perfil e não bloqueada pela plataforma (users/{uid}.blocked,
+    // L12). Sem documento em users/ é negado (revisão da L30): apagando o
+    // próprio perfil, a pessoa sumiria do painel e não poderia ser bloqueada.
+    // O exists() vem antes do get(), então não há erro de avaliação.
     function notBlocked() {
-      return !exists(userPath()) ||
+      return exists(userPath()) &&
         get(userPath()).data.get('blocked', false) != true;
     }
 
@@ -194,11 +195,22 @@ service cloud.firestore {
         function loginEmail() {
           return request.auth.token.get('email', '');
         }
+        // Revisão da L30: `emailVerificado` (obrigatório) copia o
+        // email_verified do login; token sem o campo conta como false. A L31
+        // só põe na equipe quem tem true.
+        function loginVerified() {
+          return request.auth.token.get('email_verified', false) == true;
+        }
         function validCustomer(d) {
-          return d.keys().hasOnly(['name', 'email', 'photoUrl', 'createdAt', 'lastSeenAt']) &&
-            d.get('email', '') is string &&
+          return d.keys().hasOnly(['name', 'email', 'photoUrl', 'createdAt',
+                                   'lastSeenAt', 'emailVerificado']) &&
+            d.keys().hasAll(['email', 'emailVerificado']) &&
+            d.emailVerificado is bool &&
+            d.emailVerificado == loginVerified() &&
+            d.email is string &&
             loginEmail() is string && loginEmail() != '' &&
-            d.get('email', '').lower() == loginEmail().lower() &&
+            // Gravado sempre em minúsculas; o login pode ter maiúsculas.
+            d.email == loginEmail().lower() &&
             d.get('name', '') is string &&
             (d.get('photoUrl', '') == null || d.get('photoUrl', '') is string);
         }
