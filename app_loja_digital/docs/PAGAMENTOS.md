@@ -79,6 +79,53 @@ Ficha: `_hub/fichas/LOJA-pix-direto.md` (Head, 13/12/2026). O cliente paga
 por Pix direto para a loja e o lojista confirma à mão. Vem antes do Mercado
 Pago e não tem taxa por pedido.
 
+### A conta do pedido e o código Pix (L21 — funções puras, 14/12/2026)
+
+Código em `functions/src/pedido/`. Não leem nem gravam o banco: a
+`criarPedido` (L22) lê os documentos e chama as duas.
+
+- **`calcularPedido({itens, produtos, unidade, areas, endereco, metodo})`**
+  (`conta.ts`). `itens` é o que o cliente escolheu (`pid`, `size`,
+  `quantity`); `produtos` são os `products/{pid}` lidos do banco; `unidade`
+  é a `locations/{id}` que atende (com o `id`); `areas` são as
+  `deliveryZones` da loja; `endereco` traz `bairro`, `cidade` e `estado`
+  (UF). Devolve
+  `itens` (nome, preço e imagem do banco, `locationId` da unidade),
+  `productsPrice`, `deliveryPrice`, `serviceFee: 0`, `platformFee: 0` e
+  `price`, ou `{ok: false, motivo, item?}`.
+  - Conta em centavos inteiros (10 × 0,10 = 1,00). Item repetido (mesmo
+    produto e tamanho) vira uma linha, somado; o estoque confere o total.
+  - Estoque é o da unidade que atende (`stockByLocation`); o formato antigo
+    (`stock`) vale só para a unidade `principal`, como no app.
+  - Frete: `retirada` 0; `correios` = `shippingFee`; `uber` = `uberFee` (a
+    estimativa por distância não entra); `entrega_propria` = `fee` da
+    primeira área **ativa**, **da mesma unidade**, que tenha o bairro ou a
+    cidade (sem acento e sem maiúsculas); se a unidade tem `state`, a UF do
+    endereço tem de ser a mesma (como o `zoneFor` do app). Padrões do app: sem o campo,
+    retirada e Correios valem, motoboy e entrega própria não.
+  - Motivos: `pedido_vazio`; `quantidade_invalida` (0, negativa, quebrada,
+    acima de 99, ou passando de 99 depois de somar); `produto_sumiu` (não
+    existe ou `deleted`); `tamanho_sumiu`, `preco_invalido` (0, negativo ou
+    não número) e `sem_estoque` — os três com `item` = nome do produto;
+    `entrega_indisponivel` (método que a unidade não oferece, área que não
+    cobre, taxa torta no banco); `valor_alto` (1 milhão ou mais).
+- **`montarPix({chave, recebedor, cidade, valor, identificador})`**
+  (`brcode.ts`) → `{ok: true, codigo}` ou `{ok: false, motivo}`. QR estático
+  do Banco Central, campo a campo como na seção "Formatos" da ficha (00, 26
+  com `br.gov.bcb.pix` e a chave, 52, 53 `986`, 54, 58 `BR`, 59, 60, 62/05,
+  63 CRC16-CCITT). O mesmo pedido dá sempre o mesmo código.
+  - Valor com ponto e 2 casas (1234.5 → `1234.50`), de 0,01 a 999.999,99.
+  - Recebedor (até 25) e cidade (até 15): sem acento, só letras, números,
+    espaço, ponto e hífen (emoji e símbolo saem), espaços repetidos viram um.
+  - Identificador: maiúsculas, só A-Z e 0-9, até 25; vazio vira `***`.
+  - A chave vai como a L20 gravou; vazia, com espaço ou acento, ou com mais
+    de 77 caracteres é recusada.
+  - Motivos: `chave_invalida`, `recebedor_invalido`, `cidade_invalida`,
+    `valor_invalido`.
+  - O CRC é conferido no teste contra o exemplo de QR estático do Manual de
+    Padrões para Iniciação do Pix (1D3D) e o valor de checagem do catálogo
+    de CRC (29B1).
+
 ### Onde a loja recebe (L20 — servidor pronto em 14/12/2026, sem tela)
 
 - **`stores/{id}/recebimento/pix`** — `tipo` (`cpf`, `cnpj`, `email`,
@@ -107,6 +154,7 @@ Pago e não tem taxa por pedido.
   `whatsapp_invalido`, `pedido_invalido`, `sem_chave`, `falha_temporaria`.
 - Código: `functions/src/recebimento/` (regra pura em `pix.ts`, casos em
   `recebimento.ts`, banco em `firestore_recebimento.ts`).
-- **Falta:** a conta do pedido e o código Pix (L21), `criarPedido` (L22), as
-  telas "Receber por Pix" e "Liberar" (L23). Nada publicado: para valer no
-  ar, `firebase deploy --only functions,firestore:rules` (só o dono).
+- **Falta:** `criarPedido` (L22, junta a L20 com a conta e o código Pix da
+  L21, acima), as telas "Receber por Pix" e "Liberar" (L23). Nada publicado:
+  para valer no ar, `firebase deploy --only functions,firestore:rules` (só o
+  dono).

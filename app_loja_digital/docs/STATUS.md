@@ -9,6 +9,15 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-14 — a conta do pedido e o código Pix no servidor (tarefa L21, agente)
+- **Funções puras novas** em `functions/src/pedido/` (sem Firestore, sem
+  callable): `calcularPedido` (`conta.ts`) refaz itens, frete e total com os
+  dados do banco; `montarPix` (`brcode.ts`) monta o código Pix copia-e-cola.
+  Detalhe em [PAGAMENTOS.md](PAGAMENTOS.md), seção "Pix direto".
+- Ainda não muda nada para quem usa: a `criarPedido` (L22) é quem vai
+  chamá-las. Nada a publicar.
+- Testes: `cd functions && npm test` — 154 verdes (33 novos).
+
 ### Rodada 2026-12-14 — a loja guarda o Pix e a InfoRizz libera (tarefa L20, agente)
 - **Servidor:** funções `guardarPixDaLoja` (dono ou sócio) e
   `liberarRecebimento` (só superadmin). O Pix mora em
