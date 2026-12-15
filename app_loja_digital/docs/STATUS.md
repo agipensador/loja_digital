@@ -9,6 +9,27 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-15 — entrar numa loja como cliente (tarefa L31, Opus)
+- **Uma conta, um cadastro por loja:** criar conta ou entrar pela tela da
+  loja cria `stores/{id}/customers/{uid}` (a equipe da loja entra sem virar
+  cliente). Já logado numa loja nova, pôr no carrinho ou favoritar pergunta
+  "Entrar na <loja> como <nome>?" (textos da ficha); no Perfil, o mesmo
+  convite em cartão. Abrir a loja nunca cadastra sozinho. Sem rede, a frase
+  aparece na pergunta e dá para tocar de novo; conta bloqueada não entra.
+- Ordem das gravações: perfil `users/{uid}` → loja em `users/{uid}.lojas`
+  → cadastro. Lógica em `lib/models/cadastro_na_loja.dart` (sem Firebase).
+- **Carrinho e favoritos** em `customers/{uid}/cart` e `/favorites` da
+  loja aberta; trocar de conta recarrega e joga fora resposta atrasada.
+- **Equipe** busca por e-mail em `customers` e só aceita `emailVerificado:
+  true` (o cadastro é renovado ao confirmar o e-mail e a cada visita).
+- **Excluir a conta** apaga o cadastro, o carrinho e os favoritos em todas
+  as lojas de `users/{uid}.lojas`. Sai `contaDeOutraLoja` ("Esta conta
+  pertence a outra loja").
+- **Política:** trecho do login único; versão `2026-12`.
+- Testes: `flutter test` 204 verdes; `test_rules` 105 verdes (regras da
+  L30, sem mudança). Nada visto em navegador. **Nada publicado** (as regras
+  da L30 e este app sobem juntos).
+
 ### Rodada 2026-12-15 — cada loja tem os seus clientes (tarefa L30, Opus)
 - **Regras:** cliente agora é `stores/{id}/customers/{uid}` (a própria pessoa
   cria, com o e-mail do login em minúsculas e `emailVerificado` igual ao do

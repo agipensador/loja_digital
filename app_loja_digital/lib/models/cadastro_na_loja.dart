@@ -1,0 +1,289 @@
+/// Uma conta, um cadastro por loja (L31; regras da L30).
+///
+/// A pessoa tem um login só. Em cada loja ela vira cliente tocando em
+/// "Entrar": aí nasce `stores/{loja}/customers/{uid}`, e só então aquela loja
+/// a vê. Abrir a loja já logado nunca cadastra sozinho.
+///
+/// Aqui fica a lógica, sem Firebase: a ordem das gravações, o que vai no
+/// cadastro, as frases de erro e a exclusão em todas as lojas. Quem fala com
+/// o Firestore é o [BancoDoCadastro] (`services/banco_do_cadastro.dart`).
+library;
+
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+
+/// Textos da ficha `LOJA-armarinhos-da-ju.md` (agente não muda).
+String perguntaDeEntrar(String loja, String nome) =>
+    'Entrar na $loja como $nome?';
+
+const String avisoDeEntrar =
+    'A loja vai ver o seu nome, o seu e-mail e os pedidos que você fizer nela.';
+
+const String botaoEntrar = 'Entrar';
+const String botaoAgoraNao = 'Agora não';
+
+/// Frases de quando o "Entrar" não dá certo.
+const String falhaSemRede =
+    'Sem conexão com a internet. Confira a rede e toque em "Entrar" de novo.';
+const String falhaContaBloqueada =
+    'Esta conta está bloqueada. Fale com a loja.';
+const String falhaLojaNaoAceita =
+    'A loja não está aceitando clientes agora. Tente de novo mais tarde.';
+
+/// Como chamar a pessoa na pergunta: o nome, ou o e-mail se não há nome.
+String nomeParaPergunta(String nome, String email) =>
+    nome.trim().isNotEmpty ? nome.trim() : email.trim();
+
+/// O cadastro `customers/{uid}` exatamente com os campos que a regra aceita.
+///
+/// [email] vai em minúsculas (a regra compara com o do login em minúsculas);
+/// [emailVerificado] tem de ser o `email_verified` do token. [agora] é o
+/// carimbo do servidor (`FieldValue.serverTimestamp()`) e entra em
+/// `lastSeenAt` sempre e em `createdAt` só quando o cadastro é [novo].
+Map<String, dynamic> dadosDoCadastro({
+  required String nome,
+  required String email,
+  required bool emailVerificado,
+  required Object agora,
+  String? photoUrl,
+  bool novo = false,
+}) {
+  return {
+    'name': nome.trim(),
+    'email': email.trim().toLowerCase(),
+    'emailVerificado': emailVerificado,
+    'photoUrl': photoUrl,
+    if (novo) 'createdAt': agora,
+    'lastSeenAt': agora,
+  };
+}
+
+/// Por que alguém não pode entrar na equipe ([cadastro] é o
+/// `customers/{uid}` achado pelo e-mail, ou `null`). `null` = pode.
+String? recusaParaEquipe(Map<String, dynamic>? cadastro) {
+  if (cadastro == null) {
+    return 'Ninguém com este e-mail entrou nesta loja. A pessoa precisa abrir '
+        'a loja e tocar em "Entrar" primeiro.';
+  }
+  if (cadastro['emailVerificado'] != true) {
+    return 'Esta pessoa ainda não confirmou o e-mail. Peça para ela abrir o '
+        'link que recebeu por e-mail e depois abrir a loja de novo.';
+  }
+  return null;
+}
+
+/// O que o "Entrar" deu.
+enum ResultadoDeEntrar { entrou, semRede, bloqueada, lojaNaoAceita, erro }
+
+/// Frase para a pessoa (vazia quando entrou).
+String fraseDoResultado(ResultadoDeEntrar r) {
+  switch (r) {
+    case ResultadoDeEntrar.entrou:
+      return '';
+    case ResultadoDeEntrar.semRede:
+      return falhaSemRede;
+    case ResultadoDeEntrar.bloqueada:
+      return falhaContaBloqueada;
+    case ResultadoDeEntrar.lojaNaoAceita:
+      return falhaLojaNaoAceita;
+    case ResultadoDeEntrar.erro:
+      return 'Não foi possível entrar na loja agora. Tente de novo.';
+  }
+}
+
+/// Classifica uma falha do Firestore (ou o tempo esgotado) para a frase.
+ResultadoDeEntrar resultadoDaFalha(Object e) {
+  if (e is TimeoutException) return ResultadoDeEntrar.semRede;
+  if (e is FirebaseException) {
+    switch (e.code) {
+      case 'unavailable':
+      case 'deadline-exceeded':
+        return ResultadoDeEntrar.semRede;
+      case 'permission-denied':
+        return ResultadoDeEntrar.lojaNaoAceita;
+    }
+  }
+  return ResultadoDeEntrar.erro;
+}
+
+/// O que o [CadastroNaLoja] precisa do banco. A implementação de verdade
+/// está em `services/banco_do_cadastro.dart`; os testes usam uma falsa.
+abstract class BancoDoCadastro {
+  /// `users/{uid}` lido do SERVIDOR (sem rede, falha), ou `null`.
+  Future<Map<String, dynamic>?> lerPerfil(String uid);
+
+  /// Garante `users/{uid}` e põe [loja] em `lojas` (arrayUnion). [perfil]
+  /// entra junto (merge) — nome e e-mail, quando o perfil ainda não existe.
+  Future<void> marcarLoja(
+    String uid,
+    String loja, {
+    Map<String, dynamic> perfil = const {},
+  });
+
+  /// `stores/{loja}/customers/{uid}`, ou `null`.
+  Future<Map<String, dynamic>?> lerCadastro(String loja, String uid);
+
+  /// Cria ([novo]) ou atualiza o cadastro.
+  Future<void> gravarCadastro(
+    String loja,
+    String uid,
+    Map<String, dynamic> dados, {
+    required bool novo,
+  });
+
+  /// Apaga carrinho, favoritos e o cadastro na [loja].
+  Future<void> apagarCadastro(String loja, String uid);
+
+  /// O carimbo de hora do servidor.
+  Object get agora;
+}
+
+/// Quem está entrando.
+class ContaQueEntra {
+  const ContaQueEntra({
+    required this.uid,
+    required this.nome,
+    required this.email,
+    required this.emailVerificado,
+    this.photoUrl,
+  });
+
+  final String uid;
+  final String nome;
+  final String email;
+
+  /// O `email_verified` do token (não o do `User` em cache).
+  final bool emailVerificado;
+  final String? photoUrl;
+}
+
+class CadastroNaLoja {
+  CadastroNaLoja(this.banco, {this.prazo = const Duration(seconds: 15)});
+
+  final BancoDoCadastro banco;
+
+  /// Sem rede, a gravação do Firestore na web fica esperando para sempre.
+  final Duration prazo;
+
+  Future<T> _aTempo<T>(Future<T> f) => f.timeout(prazo);
+
+  /// O toque em "Entrar" (ou criar conta / entrar pela tela da loja).
+  ///
+  /// Ordem: 1) lê o perfil do servidor (sem rede para aqui; bloqueada para
+  /// aqui); 2) põe a loja em `users/{uid}.lojas`, criando o perfil se faltar
+  /// (a regra exige o perfil antes do cadastro); 3) cria ou atualiza o
+  /// cadastro. Uma queda entre 2 e 3 deixa a loja na lista sem cadastro — a
+  /// exclusão da conta passa por ela sem erro. O contrário (cadastro fora da
+  /// lista) nunca acontece, e é o que a exclusão não acharia.
+  Future<ResultadoDeEntrar> entrar(String loja, ContaQueEntra conta) async {
+    try {
+      final perfil = await _aTempo(banco.lerPerfil(conta.uid));
+      if (perfil?['blocked'] == true) return ResultadoDeEntrar.bloqueada;
+      await _aTempo(
+        banco.marcarLoja(
+          conta.uid,
+          loja,
+          perfil:
+              perfil == null
+                  ? {
+                    'name': conta.nome.trim(),
+                    'email': conta.email.trim().toLowerCase(),
+                  }
+                  : const {},
+        ),
+      );
+      final existente = await _aTempo(banco.lerCadastro(loja, conta.uid));
+      final novo = existente == null;
+      await _aTempo(
+        banco.gravarCadastro(
+          loja,
+          conta.uid,
+          dadosDoCadastro(
+            nome: conta.nome,
+            email: conta.email,
+            emailVerificado: conta.emailVerificado,
+            photoUrl: conta.photoUrl,
+            agora: banco.agora,
+            novo: novo,
+          ),
+          novo: novo,
+        ),
+      );
+      return ResultadoDeEntrar.entrou;
+    } catch (e) {
+      return resultadoDaFalha(e);
+    }
+  }
+
+  /// Atualiza um cadastro que já existe (visita, e-mail confirmado). Nunca
+  /// cria: abrir a loja já logado não cadastra ninguém.
+  Future<void> atualizar(String loja, ContaQueEntra conta) async {
+    await _aTempo(
+      banco.gravarCadastro(
+        loja,
+        conta.uid,
+        dadosDoCadastro(
+          nome: conta.nome,
+          email: conta.email,
+          emailVerificado: conta.emailVerificado,
+          photoUrl: conta.photoUrl,
+          agora: banco.agora,
+        ),
+        novo: false,
+      ),
+    );
+  }
+
+  /// Exclusão da conta: apaga o cadastro (com carrinho e favoritos) em cada
+  /// loja de `users/{uid}.lojas` e na [lojaAberta]. Falhou uma, para tudo e
+  /// relança: o perfil com a lista fica, e dá para tentar de novo.
+  Future<void> apagarDeTodas(
+    String uid, {
+    required Object? lojas,
+    String? lojaAberta,
+  }) async {
+    for (final loja in lojasParaApagar(lojas, lojaAberta)) {
+      await _aTempo(banco.apagarCadastro(loja, uid));
+    }
+  }
+}
+
+/// As lojas de `users/{uid}.lojas` (lidas como vierem) mais a aberta, sem
+/// repetir e sem vazio.
+List<String> lojasParaApagar(Object? lojas, String? lojaAberta) {
+  final out = <String>[];
+  if (lojas is List) {
+    for (final l in lojas) {
+      if (l is String && l.isNotEmpty && !out.contains(l)) out.add(l);
+    }
+  }
+  if (lojaAberta != null &&
+      lojaAberta.isNotEmpty &&
+      !out.contains(lojaAberta)) {
+    out.add(lojaAberta);
+  }
+  return out;
+}
+
+/// Qual conta (e em qual loja) os dados na tela são. Cada troca muda a
+/// [vez]; resposta de rede que chega com uma vez velha é jogada fora — é o
+/// que impede o carrinho da conta anterior de aparecer depois da troca.
+class ContaDaVez {
+  String? _chave;
+  int _vez = 0;
+
+  int get vez => _vez;
+  String? get chave => _chave;
+
+  /// Troca para [uid] em [loja]. `true` se mudou (aí recarrega).
+  bool trocar(String? uid, String loja) {
+    final nova = uid == null ? null : '$uid@$loja';
+    if (nova == _chave) return false;
+    _chave = nova;
+    _vez++;
+    return true;
+  }
+
+  bool valeAinda(int vez) => vez == _vez;
+}
