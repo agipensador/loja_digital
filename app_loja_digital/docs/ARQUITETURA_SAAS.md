@@ -45,12 +45,13 @@ Um **único código-base** (Flutter + Firebase) que roda **N lojas**:
 |---|---|---|
 | **Admin-master** | até **3** | Tudo: produtos, home, pedidos, aparência, **equipe** (adicionar/remover masters e admins), **assinatura/pagamento da mensalidade** |
 | **Admin** | até **5** | Adicionar/editar/remover produtos, editar a tela inicial, gerenciar pedidos. **Não** mexe em equipe nem assinatura |
-| **Cliente** | ∞ | Comprar. Pertence **somente à loja onde se cadastrou** (`users/{uid}.storeId`) |
+| **Cliente** | ∞ | Comprar. É cliente de cada loja em que tocou "Entrar" (`stores/{id}/customers/{uid}`); a mesma conta pode ser cliente de várias (L30, 15/12) |
 
 - Toda loja **nasce com 1 admin-master** — quem cria o cadastro da loja.
-- ⚠️ Consequência do Firebase Auth único: **1 e-mail = 1 conta = 1 loja**.
-  Se algum dia um cliente quiser comprar em duas lojas, precisará de outro
-  e-mail (ou evoluímos para vínculo multi-loja — decisão futura).
+- Firebase Auth único: **1 e-mail = 1 conta**, e a conta entra em quantas
+  lojas quiser (L30, 15/12 — antes era 1 conta = 1 loja, por
+  `users/{uid}.storeId`). Cada loja só vê os clientes dela; quem é cliente
+  de duas lojas não abre caminho para uma ver a outra.
 
 ### 2.2 Planos e cobrança (mock agora, Mercado Pago depois)
 | Plano (id) | Nome exibido | Preço | App incluso? |
@@ -120,14 +121,35 @@ stores/{storeId}
   orders/{oid}               ← pedidos (com serviceFee, delivery e shipping)
   locations/{id}             ← lojas físicas (o antigo "stores")
   counters/ordercounter
+  customers/{uid}            ← cliente DESTA loja (L30): name, email (= o do
+                               login), photoUrl, createdAt, lastSeenAt
+    cart/ favorites/         ← só a própria pessoa (nem dono, nem equipe)
 users/{uid}
-  name, email, storeId       ← cliente pertence a UMA loja
-  cart/ addresses/ cards/ favorites/
+  name, email, blocked       ← a conta (blocked: só o painel grava)
+  lojas: [storeId]           ← lojas em que entrou (para excluir a conta);
+                               só a própria pessoa grava
+  addresses/ cards/          ← só a pessoa (o pedido leva cópia do endereço)
 a2_offers/{id}               ← outbox global do contrato A2 (tem storeId)
 platform/
   superadmins/{uid}          ← Giovanni (painel-mestre)
   (futuro) plans/, invoices/
 ```
+
+**Clientes por loja (L30, 15/12; regras em `firestore.rules`):**
+- `customers/{uid}`: só a própria pessoa cria, atualiza e apaga; só os campos
+  acima; `email` igual ao do login (sem diferença de maiúsculas); criar e
+  atualizar pedem loja ativa e conta não bloqueada (`users/{uid}.blocked`;
+  conta sem documento em `users/` não está bloqueada). Apagar vale sempre
+  (exclusão da conta).
+- Leem: a pessoa, o dono/sócio, o superadmin e o funcionário com a permissão
+  `customers` ("Ver clientes", desligada de fábrica). Listar só pelo caminho
+  da loja: não há regra de collectionGroup para `customers`.
+- `cart/` e `favorites/` dentro do cliente: só a pessoa, mesmo antes do
+  cadastro.
+- `isStoreCustomer` (pedido, contador e estoque no checkout do app) olha o
+  cadastro na loja e a conta não bloqueada. Fechar essas três para o cliente é
+  a L34.
+- A equipe não lê mais `users/{uid}` (só a pessoa e o superadmin).
 
 ### 2.6 Servidor (`functions/`, desde a L6 — 2026-12-07)
 A Loja deixou de ser "só Firebase direto do app": o que o aparelho não pode
@@ -401,6 +423,7 @@ Ver também: [MERCADO_E_PRECOS.md](MERCADO_E_PRECOS.md) e
 - [x] Papéis por loja: masters (≤3) / admins (≤5) no doc da loja;
       `UserManager` resolve papel pela loja; fim da coleção global `admins`
 - [x] Cliente pertence a uma loja só (`users/{uid}.storeId`, checagem no login)
+      — substituído na L30 (15/12): cadastro por loja em `stores/{id}/customers/{uid}`
 - [x] Tela Equipe (master adiciona/remove masters e admins por e-mail)
 - [x] Planos + assinatura mock: catálogo, trial 60d, status
       trial/active/overdue/suspended, tela Assinatura (Pix/cartão simulados)

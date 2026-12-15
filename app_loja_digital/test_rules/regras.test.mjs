@@ -14,6 +14,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  collectionGroup,
   deleteDoc,
   doc,
   getDoc,
@@ -501,10 +502,12 @@ describe('ofertas A2', () => {
 // L12 (revisor, 07/12): o bloqueio é `users/{uid}.blocked`. O bloqueado
 // apagava o próprio documento e o recriava sem o campo — desbloqueado.
 describe('usuário bloqueado não se desbloqueia', () => {
+  // L30: o perfil não guarda mais a loja (`storeId`), e sim a lista das
+  // lojas em que a pessoa entrou (`lojas`).
   const perfil = (extra = {}) => ({
     name: 'João',
     email: 'joao@x.com',
-    storeId: 'lojaA',
+    lojas: ['lojaA'],
     ...extra,
   });
   const pôrPerfil = (uid, dados) =>
@@ -551,5 +554,264 @@ describe('usuário bloqueado não se desbloqueia', () => {
     const ref = doc(db('admin'), 'users/joao');
     await assertSucceeds(updateDoc(ref, { blocked: true }));
     await assertSucceeds(updateDoc(ref, { blocked: false }));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// L30 (15/12): cada loja tem os seus clientes, em `stores/{id}/customers/{uid}`,
+// e uma conta pode ser cliente de várias. Loja A = AAL (donaA), loja B = Ju
+// (donaB). Bia já é cliente das duas; Ana entra durante os testes.
+describe('clientes por loja (L30)', () => {
+  const EMAIL = 'ana@x.com';
+  const ana = () => db('ana', { email: EMAIL, email_verified: true });
+  const cadastro = (extra = {}) => ({
+    name: 'Ana',
+    email: EMAIL,
+    photoUrl: '',
+    createdAt: 1,
+    lastSeenAt: 1,
+    ...extra,
+  });
+  const semRegra = (fn) => env.withSecurityRulesDisabled((c) => fn(c.firestore()));
+  const pôr = (caminho, dados) => semRegra((f) => setDoc(doc(f, caminho), dados));
+  const pedido = (uid) => ({ user: uid, locationId: 'principal' });
+
+  beforeEach(async () => {
+    // Funcionária da B com "Ver clientes" ligada; func1 (só pedidos) não tem.
+    await pôr('stores/lojaB/staff/func2', { perms: { customers: true }, locationIds: [] });
+    await pôr('stores/lojaA/customers/bia', { name: 'Bia', email: 'bia@x.com' });
+    await pôr('stores/lojaB/customers/bia', { name: 'Bia', email: 'bia@x.com' });
+    await pôr('stores/lojaB/customers/bia/cart/i1', { productId: 'p1', quantity: 1 });
+    await pôr('stores/lojaB/customers/bia/favorites/p1', { productId: 'p1' });
+    await pôr('stores/lojaA/customers/bia/cart/i1', { productId: 'pA', quantity: 1 });
+    await pôr('stores/lojaA/orders/oA', pedido('bia'));
+    await pôr('stores/lojaB/orders/oB', pedido('bia'));
+  });
+
+  // ---- 1) quem cria, atualiza e apaga ----
+  test('a pessoa entra nas duas lojas e aparece na lista de cada uma', async () => {
+    await assertSucceeds(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro()));
+    await assertSucceeds(setDoc(doc(ana(), 'stores/lojaB/customers/ana'), cadastro()));
+    const listaA = await assertSucceeds(getDocs(collection(db('donaA'), 'stores/lojaA/customers')));
+    const listaB = await assertSucceeds(getDocs(collection(db('donaB'), 'stores/lojaB/customers')));
+    assert.deepEqual(listaA.docs.map((d) => d.id).sort(), ['ana', 'bia']);
+    assert.deepEqual(listaB.docs.map((d) => d.id).sort(), ['ana', 'bia']);
+  });
+
+  test('pessoa sem documento em users/ entra (a regra não quebra)', async () => {
+    // Ana não tem users/ana: é o caso de erro da ficha.
+    await assertSucceeds(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro()));
+  });
+
+  test('o e-mail do login com maiúsculas ainda bate', async () => {
+    const maiusc = db('ana', { email: 'Ana@X.com', email_verified: true });
+    await assertSucceeds(
+      setDoc(doc(maiusc, 'stores/lojaA/customers/ana'), cadastro({ email: 'ANA@x.com' })),
+    );
+  });
+
+  test('e-mail trocado é negado (no cadastro e depois)', async () => {
+    await assertFails(
+      setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro({ email: 'outra@x.com' })),
+    );
+    // Login sem e-mail (anônimo, telefone) também não cadastra.
+    await assertFails(setDoc(doc(db('ana'), 'stores/lojaA/customers/ana'), cadastro()));
+    await assertSucceeds(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro()));
+    await assertFails(
+      updateDoc(doc(ana(), 'stores/lojaA/customers/ana'), { email: 'outra@x.com' }),
+    );
+  });
+
+  test('ninguém cria o cadastro em nome de outra pessoa', async () => {
+    await assertFails(setDoc(doc(ana(), 'stores/lojaA/customers/carla'), cadastro()));
+    await assertFails(setDoc(doc(db('donaA'), 'stores/lojaA/customers/ana'), cadastro()));
+    await assertFails(setDoc(doc(db('admin'), 'stores/lojaA/customers/ana'), cadastro()));
+    await assertFails(setDoc(doc(db(null), 'stores/lojaA/customers/ana'), cadastro()));
+  });
+
+  test('só os campos da ficha', async () => {
+    await assertFails(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro({ cpf: '123' })));
+    await assertFails(
+      setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro({ blocked: false })),
+    );
+    await assertSucceeds(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro()));
+    await assertFails(updateDoc(doc(ana(), 'stores/lojaA/customers/ana'), { vip: true }));
+  });
+
+  test('conta bloqueada não entra em loja nenhuma', async () => {
+    await pôr('users/ana', { name: 'Ana', email: EMAIL, blocked: true });
+    await assertFails(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro()));
+    await assertFails(setDoc(doc(ana(), 'stores/lojaB/customers/ana'), cadastro()));
+  });
+
+  test('controle: conta com perfil e não bloqueada entra', async () => {
+    await pôr('users/ana', { name: 'Ana', email: EMAIL, blocked: false });
+    await assertSucceeds(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro()));
+  });
+
+  test('loja desativada não recebe cadastro', async () => {
+    await semRegra((f) => updateDoc(doc(f, 'stores/lojaA'), { active: false }));
+    await assertFails(setDoc(doc(ana(), 'stores/lojaA/customers/ana'), cadastro()));
+  });
+
+  test('a pessoa atualiza o seu e apaga (apagar vale também com a loja desativada)', async () => {
+    const ref = doc(ana(), 'stores/lojaA/customers/ana');
+    await assertSucceeds(setDoc(ref, cadastro()));
+    await assertSucceeds(updateDoc(ref, { name: 'Ana Maria', lastSeenAt: 2 }));
+    await semRegra((f) => updateDoc(doc(f, 'stores/lojaA'), { active: false }));
+    await assertFails(updateDoc(ref, { lastSeenAt: 3 }));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test('bloqueada depois do cadastro não atualiza mais', async () => {
+    const ref = doc(ana(), 'stores/lojaA/customers/ana');
+    await assertSucceeds(setDoc(ref, cadastro()));
+    await pôr('users/ana', { name: 'Ana', email: EMAIL, blocked: true });
+    await assertFails(updateDoc(ref, { lastSeenAt: 2 }));
+  });
+
+  test('ninguém mais altera ou apaga o cadastro da pessoa', async () => {
+    for (const quem of ['donaB', 'func2', 'admin', 'ana']) {
+      await assertFails(updateDoc(doc(db(quem), 'stores/lojaB/customers/bia'), { name: 'X' }));
+      await assertFails(deleteDoc(doc(db(quem), 'stores/lojaB/customers/bia')));
+    }
+  });
+
+  // ---- 2) quem lê e lista ----
+  test('leem: a pessoa, a dona, o superadmin e o funcionário com "customers"', async () => {
+    for (const quem of ['bia', 'donaB', 'admin', 'func2']) {
+      await assertSucceeds(getDoc(doc(db(quem), 'stores/lojaB/customers/bia')));
+    }
+  });
+
+  test('não leem: funcionário sem "customers", outro cliente, quem não entrou', async () => {
+    for (const quem of ['func1', 'ana', null]) {
+      await assertFails(getDoc(doc(db(quem), 'stores/lojaB/customers/bia')));
+    }
+  });
+
+  test('listar: só a dona, o superadmin e quem tem "customers"', async () => {
+    for (const quem of ['donaB', 'admin', 'func2']) {
+      await assertSucceeds(getDocs(collection(db(quem), 'stores/lojaB/customers')));
+    }
+    for (const quem of ['func1', 'bia', 'ana', null]) {
+      await assertFails(getDocs(collection(db(quem), 'stores/lojaB/customers')));
+    }
+  });
+
+  test('não há lista de clientes por fora da loja (collectionGroup)', async () => {
+    for (const quem of ['donaA', 'donaB', 'func2', 'admin', 'bia']) {
+      await assertFails(getDocs(collectionGroup(db(quem), 'customers')));
+      await assertFails(
+        getDocs(query(collectionGroup(db(quem), 'customers'), where('email', '==', 'bia@x.com'))),
+      );
+    }
+  });
+
+  // ---- uma loja não lê a outra, mesmo com cliente em comum ----
+  test('dona da AAL não lê nem lista cliente, carrinho ou pedido da Ju', async () => {
+    const a = db('donaA');
+    await assertFails(getDoc(doc(a, 'stores/lojaB/customers/bia')));
+    await assertFails(getDocs(collection(a, 'stores/lojaB/customers')));
+    await assertFails(getDoc(doc(a, 'stores/lojaB/customers/bia/cart/i1')));
+    await assertFails(getDocs(collection(a, 'stores/lojaB/customers/bia/cart')));
+    await assertFails(getDoc(doc(a, 'stores/lojaB/customers/bia/favorites/p1')));
+    await assertFails(getDoc(doc(a, 'stores/lojaB/orders/oB')));
+    await assertFails(getDocs(collection(a, 'stores/lojaB/orders')));
+    // Controle: o cadastro da Bia na própria AAL ela lê.
+    await assertSucceeds(getDoc(doc(a, 'stores/lojaA/customers/bia')));
+  });
+
+  test('e o contrário: a dona e a equipe da Ju não leem nada da AAL', async () => {
+    for (const quem of ['donaB', 'func2', 'func1']) {
+      const b = db(quem);
+      await assertFails(getDoc(doc(b, 'stores/lojaA/customers/bia')));
+      await assertFails(getDocs(collection(b, 'stores/lojaA/customers')));
+      await assertFails(getDoc(doc(b, 'stores/lojaA/customers/bia/cart/i1')));
+      await assertFails(getDoc(doc(b, 'stores/lojaA/orders/oA')));
+    }
+  });
+
+  // ---- 3) carrinho e favoritos ----
+  test('carrinho e favoritos: nem a dona, nem funcionário, nem o superadmin', async () => {
+    for (const quem of ['donaB', 'func2', 'func1', 'admin', 'ana', null]) {
+      const f = db(quem);
+      await assertFails(getDoc(doc(f, 'stores/lojaB/customers/bia/cart/i1')));
+      await assertFails(getDocs(collection(f, 'stores/lojaB/customers/bia/cart')));
+      await assertFails(getDoc(doc(f, 'stores/lojaB/customers/bia/favorites/p1')));
+      await assertFails(
+        setDoc(doc(f, 'stores/lojaB/customers/bia/cart/i2'), { productId: 'p1', quantity: 9 }),
+      );
+    }
+  });
+
+  test('a pessoa usa o próprio carrinho e favoritos, mesmo sem cadastro na loja', async () => {
+    const f = ana();
+    await assertSucceeds(
+      setDoc(doc(f, 'stores/lojaB/customers/ana/cart/i1'), { productId: 'p1', quantity: 2 }),
+    );
+    await assertSucceeds(getDocs(collection(f, 'stores/lojaB/customers/ana/cart')));
+    await assertSucceeds(
+      setDoc(doc(f, 'stores/lojaB/customers/ana/favorites/p1'), { productId: 'p1' }),
+    );
+    await assertSucceeds(deleteDoc(doc(f, 'stores/lojaB/customers/ana/favorites/p1')));
+    await assertSucceeds(getDocs(collection(db('bia'), 'stores/lojaB/customers/bia/favorites')));
+  });
+
+  test('outra subcoleção dentro do cliente é negada', async () => {
+    await assertFails(setDoc(doc(ana(), 'stores/lojaB/customers/ana/notas/n1'), { x: 1 }));
+  });
+
+  // ---- 4) isStoreCustomer olha o cadastro na loja ----
+  test('cliente das duas lojas faz pedido nas duas', async () => {
+    for (const loja of ['lojaA', 'lojaB']) {
+      await assertSucceeds(setDoc(doc(db('bia'), `stores/${loja}/orders/novo`), pedido('bia')));
+    }
+  });
+
+  test('sem cadastro na loja não faz pedido (o storeId antigo do perfil não vale)', async () => {
+    await pôr('users/ana', { name: 'Ana', email: EMAIL, storeId: 'lojaB' });
+    await assertFails(setDoc(doc(ana(), 'stores/lojaB/orders/novo'), pedido('ana')));
+  });
+
+  test('cadastrada e depois bloqueada não faz pedido', async () => {
+    await pôr('users/bia', { name: 'Bia', email: 'bia@x.com', blocked: true });
+    await assertFails(setDoc(doc(db('bia'), 'stores/lojaB/orders/novo'), pedido('bia')));
+  });
+
+  // ---- 5) e 6) users/{uid} ----
+  test('a equipe deixa de ler users/{uid} (nem com storeId da loja)', async () => {
+    await pôr('users/bia', {
+      name: 'Bia',
+      email: 'bia@x.com',
+      storeId: 'lojaB',
+      lojas: ['lojaA', 'lojaB'],
+    });
+    for (const quem of ['donaB', 'func2', 'func1', 'donaA']) {
+      await assertFails(getDoc(doc(db(quem), 'users/bia')));
+    }
+    await assertFails(
+      getDocs(
+        query(
+          collection(db('donaB'), 'users'),
+          where('storeId', '==', 'lojaB'),
+          where('email', '==', 'bia@x.com'),
+        ),
+      ),
+    );
+    // Controle: a própria pessoa e o superadmin leem.
+    await assertSucceeds(getDoc(doc(db('bia'), 'users/bia')));
+    await assertSucceeds(getDoc(doc(db('admin'), 'users/bia')));
+  });
+
+  test('`lojas` só a pessoa grava, e é uma lista', async () => {
+    await pôr('users/bia', { name: 'Bia', email: 'bia@x.com', lojas: ['lojaA'] });
+    for (const quem of ['donaB', 'func2', 'admin']) {
+      await assertFails(updateDoc(doc(db(quem), 'users/bia'), { lojas: ['lojaA', 'lojaB'] }));
+    }
+    await assertFails(updateDoc(doc(db('bia'), 'users/bia'), { lojas: 'lojaB' }));
+    await assertSucceeds(updateDoc(doc(db('bia'), 'users/bia'), { lojas: ['lojaA', 'lojaB'] }));
+    await assertFails(setDoc(doc(db('carla'), 'users/carla'), { name: 'C', lojas: 'x' }));
+    await assertSucceeds(setDoc(doc(db('carla'), 'users/carla'), { name: 'C', lojas: ['lojaA'] }));
   });
 });

@@ -67,11 +67,24 @@ service cloud.firestore {
       return store(storeId).get('active', false) == true;
     }
 
+    function userPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    // Conta bloqueada pela plataforma (users/{uid}.blocked, L12). Pessoa sem
+    // documento em users/ não está bloqueada: o exists() vem antes do get()
+    // para a regra não falhar por erro de avaliação.
+    function notBlocked() {
+      return !exists(userPath()) ||
+        get(userPath()).data.get('blocked', false) != true;
+    }
+
+    // L30: cliente é quem tem cadastro na loja (stores/{id}/customers/{uid});
+    // a mesma conta pode ser cliente de várias lojas. Bloqueado não conta.
     function isStoreCustomer(storeId) {
-      // Cliente pertence à loja onde se cadastrou (users/{uid}.storeId).
       return signedIn() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid))
-          .data.get('storeId', '') == storeId;
+        exists(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.auth.uid)) &&
+        notBlocked();
     }
 
     function changed() {
@@ -166,6 +179,45 @@ service cloud.firestore {
       match /recebimento/{doc} {
         allow read: if isMaster(storeId) || isSuperAdmin();
         allow write: if false;
+      }
+
+      // ---- Clientes da loja (L30) ----
+      // Cada loja tem os seus: `customers/{uid}` só com os campos da ficha.
+      // Quem cria, atualiza e apaga é a própria pessoa (tocando "Entrar"); o
+      // e-mail é o do login. Leem: a pessoa, o dono/sócio, o superadmin e o
+      // funcionário com "Ver clientes" (`customers`). Listar só por este
+      // caminho: não há regra de collectionGroup para `customers`.
+      match /customers/{uid} {
+        function own() {
+          return signedIn() && request.auth.uid == uid;
+        }
+        function loginEmail() {
+          return request.auth.token.get('email', '');
+        }
+        function validCustomer(d) {
+          return d.keys().hasOnly(['name', 'email', 'photoUrl', 'createdAt', 'lastSeenAt']) &&
+            d.get('email', '') is string &&
+            loginEmail() is string && loginEmail() != '' &&
+            d.get('email', '').lower() == loginEmail().lower() &&
+            d.get('name', '') is string &&
+            (d.get('photoUrl', '') == null || d.get('photoUrl', '') is string);
+        }
+
+        allow get: if own() || hasPerm(storeId, 'customers');
+        allow list: if hasPerm(storeId, 'customers');
+        allow create: if own() && storeActive(storeId) && notBlocked() &&
+          validCustomer(request.resource.data);
+        allow update: if own() && storeActive(storeId) && notBlocked() &&
+          validCustomer(request.resource.data);
+        // Apagar não pede loja ativa nem conta livre: é o que a exclusão da
+        // conta faz em cada loja de users/{uid}.lojas.
+        allow delete: if own();
+
+        // Carrinho e favoritos: só a pessoa, mesmo antes do cadastro. Nem o
+        // dono, nem funcionário, nem o superadmin.
+        match /{sub}/{docId} {
+          allow read, write: if sub in ['cart', 'favorites'] && own();
+        }
       }
 
       // ---- Funcionários ----
@@ -304,20 +356,25 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Usuários (globais; cada um pertence a UMA loja via storeId)
+    // Usuários (globais; a conta é uma só e pode ser cliente de várias lojas)
     // ------------------------------------------------------------------
+    // L30: o que a loja vê do cliente está em stores/{id}/customers/{uid};
+    // a equipe não lê mais o perfil inteiro. `lojas` é a lista das lojas em
+    // que a pessoa entrou (a exclusão da conta apaga o cadastro em cada uma);
+    // só a própria pessoa grava.
+    function lojasOk(d) {
+      return !('lojas' in d) || d.lojas is list;
+    }
+
     match /users/{uid} {
-      // O dono lê/escreve o próprio perfil. A equipe da loja do usuário
-      // pode ler (atendimento). storeId não muda depois de definido.
       allow read: if signedIn() &&
-        (request.auth.uid == uid || isSuperAdmin() ||
-         isTeam(resource.data.get('storeId', '')));
+        (request.auth.uid == uid || isSuperAdmin());
       // `blocked` só o painel escreve: o perfil nasce sem o campo (L12).
       allow create: if signedIn() && request.auth.uid == uid &&
-        !('blocked' in request.resource.data);
+        !('blocked' in request.resource.data) &&
+        lojasOk(request.resource.data);
       allow update: if signedIn() && request.auth.uid == uid &&
-        (!('storeId' in resource.data) || resource.data.storeId == '' ||
-         request.resource.data.get('storeId', '') == resource.data.storeId) &&
+        lojasOk(request.resource.data) &&
         // O próprio usuário não se desbloqueia.
         request.resource.data.get('blocked', false) ==
           resource.data.get('blocked', false);
@@ -330,7 +387,8 @@ service cloud.firestore {
       allow delete: if signedIn() && request.auth.uid == uid &&
         resource.data.get('blocked', false) != true;
 
-      // Carrinho, endereços, cartões (mascarados) e favoritos: só o dono.
+      // Endereços e cartões (mascarados): só o dono. Carrinho e favoritos
+      // passam para stores/{id}/customers/{uid} (L30; o app muda na L31).
       match /{subcollection}/{doc} {
         allow read, write: if signedIn() && request.auth.uid == uid;
       }
