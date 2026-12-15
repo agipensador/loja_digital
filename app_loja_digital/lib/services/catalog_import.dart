@@ -331,9 +331,8 @@ class CatalogImport {
       final x = _Xlsx(ZipDecoder().decodeBytes(bytes));
       final sheets = x.sheets();
       final names = [for (final s in sheets) s.name];
-      if (sheets.isEmpty) {
-        return CatalogImportResult([], 'vazio', ['A planilha está vazia.']);
-      }
+      // Zip sem aba (ou bytes que nem são zip: o decoder devolve vazio).
+      if (sheets.isEmpty) return CatalogImportResult([], 'Excel', [_naoLi]);
       final chosen =
           sheet == null
               ? sheets.first
@@ -498,16 +497,21 @@ class CatalogImport {
   }
 
   static CatalogImportResult parse(String text, {Map<String, int>? mapping}) {
-    // Separador pela linha com mais separadores entre as primeiras: a 1ª
-    // pode ser um título sem nenhum.
+    // Separador contado nas 10 primeiras linhas, não só na 1ª: ela pode ser
+    // um título sem nenhum. O "1,00" do preço brasileiro também conta
+    // vírgula, mas o cabeçalho desempata a favor do ";".
     var semicolons = 0, commas = 0;
     for (final l in text.split('\n').take(10)) {
-      semicolons = math.max(semicolons, ';'.allMatches(l).length);
-      commas = math.max(commas, ','.allMatches(l).length);
+      semicolons += ';'.allMatches(l).length;
+      commas += ','.allMatches(l).length;
     }
     final delimiter = semicolons > commas ? ';' : ',';
+    // Linhas vazias ficam, para o número da linha bater com o arquivo.
     return _parseRows(
-      CsvDecoder(fieldDelimiter: delimiter).convert(text),
+      CsvDecoder(
+        fieldDelimiter: delimiter,
+        skipEmptyLines: false,
+      ).convert(text),
       null,
       mapping: mapping,
     );
@@ -688,7 +692,8 @@ class CatalogImport {
   }
 
   /// Linha do cabeçalho entre as 10 primeiras: a que tem mais nomes de
-  /// coluna conhecidos. Sem nenhum, a 1ª com dois textos.
+  /// coluna conhecidos (certo vale 2, provável 1; precisa de 2). Sem isso,
+  /// a 1ª com dois textos.
   static int _findHeader(List<List<dynamic>> rows) {
     final limit = math.min(rows.length, 10);
     var best = -1, bestScore = 0;
@@ -706,7 +711,8 @@ class CatalogImport {
         bestScore = score;
       }
     }
-    if (best >= 0) return best;
+    // Um palpite fraco só (1 ponto) pode ser um produto ("Produto X").
+    if (bestScore >= 2) return best;
     for (var r = 0; r < limit; r++) {
       final texts = rows[r]
           .map((c) => '$c'.trim())
@@ -735,7 +741,10 @@ class CatalogImport {
         }
       });
     }
-    if (header.contains(r'R$')) out.add(_Match('price', column, false, 99, 2));
+    // "Valor R$" é cabeçalho; "R$ 5,90" (com número) é dado.
+    if (header.contains(r'R$') && !RegExp(r'\d').hasMatch(header)) {
+      out.add(_Match('price', column, false, 99, 2));
+    }
     return out;
   }
 
