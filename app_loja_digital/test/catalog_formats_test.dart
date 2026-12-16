@@ -323,6 +323,37 @@ void main() {
       expect(r.products.last.name, 'Produto 2000');
       expect(r.warnings.single, contains('mais de 2.000 linhas'));
     });
+
+    // Revisor, 16/12: CSV do Excel em português usa ";" e não põe aspas em
+    // descrição com vírgula. Somando as 10 linhas, as vírgulas da descrição
+    // e do "89,90" passam o ";" e o arquivo inteiro é lido com ",".
+    test('CSV com ";" e descrição com vírgulas continua lido com ";"', () {
+      const csv =
+          'Nome;Descrição;Preço\n'
+          'Anel;Prata, banhado a ouro, com zircônia;89,90\n'
+          'Colar;Aço, pingente, corrente de 45 cm;59,90\n'
+          'Brinco;Argola, prata, par;39,90\n';
+      final r = CatalogImport.parseText(csv);
+      expect(r.products.map((p) => p.name), ['Anel', 'Colar', 'Brinco']);
+      expect(r.products.first.variants['']!.price, 89.9);
+    });
+
+    // Revisor, 16/12: célula de erro do Excel (fórmula com divisão por zero)
+    // tem um dígito e virava preço R$ 0,00 sem aviso.
+    test('preço "#DIV/0!" sai como problema, não como R\$ 0', () {
+      final r = CatalogImport.parseFile(
+        'ju.xlsx',
+        xlsxTeste([
+          AbaTeste('Produtos', [
+            ['nome', 'preco', 'estoque'],
+            ['Agulha', 2.5, 10],
+            ['Botão', '#DIV/0!', 3],
+          ]),
+        ]),
+      );
+      expect(r.products.map((p) => p.name), ['Agulha']);
+      expect([for (final p in r.problems) p.line], [3]);
+    });
   });
 
   group('Palpite pelo conteúdo e mapa corrigido', () {
