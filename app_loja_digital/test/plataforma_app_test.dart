@@ -89,6 +89,10 @@ class _SemConta implements CriacaoDeLoja {
   @override
   Future<ContaDoLojista?> contaAtual() async => null;
 
+  // L32: fora do site, sem "Entrar com Google".
+  @override
+  bool get googleDisponivel => false;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

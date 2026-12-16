@@ -1,3 +1,5 @@
+import 'package:app_loja_digital/common/botao_google.dart';
+import 'package:app_loja_digital/common/entrar_com_google_na_tela.dart';
 import 'package:app_loja_digital/helpers/validators.dart';
 import 'package:flutter/material.dart';
 import 'package:app_loja_digital/models/user.dart';
@@ -27,10 +29,7 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Criar conta'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Criar conta'), centerTitle: true),
       body: Center(
         child: Card(
           margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -43,7 +42,9 @@ class _SignupScreenState extends State<SignupScreen> {
                   shrinkWrap: true,
                   children: <Widget>[
                     TextFormField(
-                      decoration: const InputDecoration(hintText: 'Nome Completo'),
+                      decoration: const InputDecoration(
+                        hintText: 'Nome Completo',
+                      ),
                       enabled: !userManager.loading,
                       validator: (String? name) {
                         if (name == null || name.isEmpty) {
@@ -87,7 +88,9 @@ class _SignupScreenState extends State<SignupScreen> {
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
-                      decoration: const InputDecoration(hintText: 'Repita a Senha'),
+                      decoration: const InputDecoration(
+                        hintText: 'Repita a Senha',
+                      ),
                       obscureText: true,
                       enabled: !userManager.loading,
                       validator: (String? pass) {
@@ -105,16 +108,18 @@ class _SignupScreenState extends State<SignupScreen> {
                       value: _acceptedTerms,
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: EdgeInsets.zero,
-                      onChanged: userManager.loading
-                          ? null
-                          : (value) =>
-                              setState(() => _acceptedTerms = value ?? false),
+                      onChanged:
+                          userManager.loading
+                              ? null
+                              : (value) => setState(
+                                () => _acceptedTerms = value ?? false,
+                              ),
                       title: Wrap(
                         children: <Widget>[
                           const Text('Li e aceito os '),
                           GestureDetector(
-                            onTap: () =>
-                                Navigator.of(context).pushNamed('/terms'),
+                            onTap:
+                                () => Navigator.of(context).pushNamed('/terms'),
                             child: Text(
                               'Termos de Uso',
                               style: TextStyle(
@@ -125,8 +130,9 @@ class _SignupScreenState extends State<SignupScreen> {
                           ),
                           const Text(' e a '),
                           GestureDetector(
-                            onTap: () =>
-                                Navigator.of(context).pushNamed('/privacy'),
+                            onTap:
+                                () =>
+                                    Navigator.of(context).pushNamed('/privacy'),
                             child: Text(
                               'Política de Privacidade',
                               style: TextStyle(
@@ -144,54 +150,81 @@ class _SignupScreenState extends State<SignupScreen> {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Theme.of(context).primaryColor,
-                          disabledBackgroundColor: Theme.of(context).primaryColor.withAlpha(100),
+                          disabledBackgroundColor: Theme.of(
+                            context,
+                          ).primaryColor.withAlpha(100),
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        onPressed: userManager.loading || !_acceptedTerms
-                            ? null
-                            : () {
-                                if (formKey.currentState!.validate()) {
-                                  formKey.currentState!.save();
+                        onPressed:
+                            userManager.loading || !_acceptedTerms
+                                ? null
+                                : () {
+                                  if (formKey.currentState!.validate()) {
+                                    formKey.currentState!.save();
 
-                                  if (user.password != user.confirmPassword) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Senhas não coincidem!'),
-                                        backgroundColor: Colors.red,
-                                      ),
-                                    );
-                                    return;
-                                  }
-
-                                  userManager.signUp(
-                                    user: user,
-                                    onSuccess: () {
-                                      Navigator.of(context).pop();
-                                    },
-                                    onFail: (e) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Falha ao cadastrar: $e'),
+                                    if (user.password != user.confirmPassword) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Senhas não coincidem!',
+                                          ),
                                           backgroundColor: Colors.red,
                                         ),
                                       );
-                                    },
-                                  );
-                                }
-                              },
-                        child: userManager.loading
-                            ? const CircularProgressIndicator(
-                                valueColor: AlwaysStoppedAnimation(Colors.white),
-                              )
-                            : const Text(
-                                'Criar conta',
-                                style: TextStyle(fontSize: 18),
-                              ),
+                                      return;
+                                    }
+
+                                    userManager.signUp(
+                                      user: user,
+                                      onSuccess: () {
+                                        Navigator.of(context).pop();
+                                      },
+                                      onFail: (e) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'Falha ao cadastrar: $e',
+                                            ),
+                                            backgroundColor: Colors.red,
+                                          ),
+                                        );
+                                      },
+                                    );
+                                  }
+                                },
+                        child:
+                            userManager.loading
+                                ? const CircularProgressIndicator(
+                                  valueColor: AlwaysStoppedAnimation(
+                                    Colors.white,
+                                  ),
+                                )
+                                : const Text(
+                                  'Criar conta',
+                                  style: TextStyle(fontSize: 18),
+                                ),
                       ),
                     ),
+                    // L32: só no site. A caixa já marcada vale como aceite.
+                    if (userManager.googleDisponivel) ...[
+                      const SizedBox(height: 16),
+                      BotaoEntrarComGoogle(
+                        visivel: true,
+                        ocupado: userManager.loading,
+                        aoTocar:
+                            () => entrarComGoogleNaTela(
+                              context,
+                              jaAceitou: _acceptedTerms,
+                            ),
+                      ),
+                    ],
                   ],
                 );
               },

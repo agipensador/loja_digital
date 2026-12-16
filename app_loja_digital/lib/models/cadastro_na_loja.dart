@@ -357,3 +357,21 @@ Future<ResultadoDaExclusao> excluirConta(
     return ResultadoDaExclusao.falhou;
   }
 }
+
+/// Quem entra na loja, a partir da conta logada. O nome do perfil vale mais
+/// que o do login (Google); o e-mail do login, mais que o do perfil. A loja
+/// não guarda a foto do provedor (decisão do Head na revisão da L32: a
+/// Política não fala dela): `photoUrl` vai sempre nulo.
+ContaQueEntra contaQueEntraDoLogin({
+  required String uid,
+  required String nomeDoPerfil,
+  String? nomeDoLogin,
+  String? emailDoLogin,
+  required String emailDoPerfil,
+  required bool emailVerificado,
+}) => ContaQueEntra(
+  uid: uid,
+  nome: nomeDoPerfil.isNotEmpty ? nomeDoPerfil : (nomeDoLogin ?? ''),
+  email: emailDoLogin ?? emailDoPerfil,
+  emailVerificado: emailVerificado,
+);

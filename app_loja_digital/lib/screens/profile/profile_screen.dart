@@ -1,5 +1,6 @@
 import 'package:app_loja_digital/common/entrar_na_loja.dart';
 import 'package:app_loja_digital/models/cadastro_na_loja.dart';
+import 'package:app_loja_digital/models/entrar_com_google.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
@@ -306,6 +307,9 @@ class ProfileScreen extends StatelessWidget {
     BuildContext context,
     UserManager userManager,
   ) async {
+    // L32: quem só entra com Google confirma com a janela do Google.
+    final comGoogle =
+        userManager.confirmaExclusaoCom == JeitoDeConfirmar.google;
     final passwordController = TextEditingController();
     final String? password = await showDialog<String>(
       context: context,
@@ -319,14 +323,21 @@ class ProfileScreen extends StatelessWidget {
                   'Esta ação é irreversível. Sua conta, endereços e cartões '
                   'serão apagados, e também o seu cadastro, o carrinho e os '
                   'favoritos em todas as lojas em que você entrou. Pedidos já '
-                  'realizados continuam no histórico de cada loja.'
-                  '\n\nDigite sua senha para confirmar:',
+                  'realizados continuam no histórico de cada loja.',
                 ),
-                TextField(
-                  controller: passwordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(hintText: 'Senha'),
+                const SizedBox(height: 12),
+                Text(
+                  comGoogle
+                      ? 'Para confirmar, toque em "Excluir" e escolha de novo '
+                          'a sua conta Google.'
+                      : 'Digite sua senha para confirmar:',
                 ),
+                if (!comGoogle)
+                  TextField(
+                    controller: passwordController,
+                    obscureText: true,
+                    decoration: const InputDecoration(hintText: 'Senha'),
+                  ),
               ],
             ),
             actions: <Widget>[
@@ -338,7 +349,7 @@ class ProfileScreen extends StatelessWidget {
                 onPressed:
                     () => Navigator.of(
                       dialogContext,
-                    ).pop(passwordController.text),
+                    ).pop(comGoogle ? 'google' : passwordController.text),
                 child: const Text(
                   'Excluir',
                   style: TextStyle(color: Colors.red),
@@ -352,7 +363,7 @@ class ProfileScreen extends StatelessWidget {
     if (password == null || password.isEmpty) return;
 
     await userManager.deleteAccount(
-      password: password,
+      password: comGoogle ? '' : password,
       onSuccess: () {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

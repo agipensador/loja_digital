@@ -9,6 +9,43 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-15 — entrar com Google no site (tarefa L32, Opus)
+- **"Entrar com Google"** no login, no cadastro e em "Criar minha loja",
+  só no site (fora dele o botão não existe). `firebase_auth` 6 com
+  `signInWithPopup` e escolha de conta; nenhum pacote novo. Botão claro com
+  o "G" oficial desenhado no código (`lib/common/botao_google.dart`), 44 px.
+- **Aceite antes do perfil:** o primeiro login com Google cria a conta no
+  Auth, mas nada vai ao Firestore sem o aceite dos Termos (pergunta com os
+  links). Recusou ou fechou: sai, e a conta que nasceu agora sem perfil é
+  apagada do Auth. Página recarregada no meio: a sessão só-Google sem aceite
+  sai ao abrir (loja e "Criar minha loja"), sem gravar nada. Sem rede ao ler
+  o perfil: não pergunta, não apaga, frase de sem rede. Conta antiga com
+  aceite de versão anterior entra como sempre.
+- Depois do login vale a política da L31 (o trecho comum saiu de `signIn`
+  para `_depoisDoLogin`): equipe e superadmin não viram cliente; bloqueada
+  sai. O token é renovado ao entrar: a loja esperando aquele e-mail
+  (`pendingOwnerEmail`) é assumida no primeiro login.
+- **Excluir a conta** de quem só tem Google pede o Google de novo (a mesma
+  conta; outra vira frase); fechar a janela cancela sem apagar nada. Com
+  senha, continua a senha. Ordem e travas da exclusão iguais.
+- Frases em português para cada recusa (`fraseDoGoogle`). O login por
+  e-mail e senha não mudou. Lógica em `lib/models/entrar_com_google.dart`
+  (sem Firebase); Firebase em `lib/services/autenticacao_google.dart`.
+- **Revisão:** o cadastro na loja vai sem a foto do provedor (`photoUrl`
+  nulo). Login que troca de conta esquece a anterior na hora e falha se a
+  tela não ficar com a conta do Auth (senha e Google, em `_depoisDoLogin`).
+  A restauração da sessão não desfaz um login que começou no meio. Excluir
+  confere a conta antes de abrir a janela do Google.
+- Testes: `flutter test` 259 verdes (50 novos, com autenticação falsa).
+  Regras sem mudança. **Nada visto em navegador de verdade** (a janela do
+  Google só abre no site publicado ou no `flutter run -d chrome` com o
+  domínio autorizado).
+- **O dono liga no console** (Authentication): provedor **Google** ligado
+  (e-mail de suporte do projeto) e, em Settings → Authorized domains,
+  `lojas.inforizz.com` (e o domínio do Hosting, se for outro). Sem isso o
+  botão mostra "Entrar com Google ainda não está ligado" ou "não está
+  liberado neste endereço".
+
 ### Rodada 2026-12-15 — entrar numa loja como cliente (tarefa L31, Opus)
 - **Uma conta, um cadastro por loja:** criar conta ou entrar pela tela da
   loja cria `stores/{id}/customers/{uid}` (a equipe da loja entra sem virar
