@@ -167,6 +167,199 @@ void main() {
       }
     }
   });
+
+  _servidor();
+}
+
+/// servidor.yml (L35): funções e regras por tag `servidor-v<x.y.z>`.
+void _servidor() {
+  group('servidor.yml', () {
+    final arquivo = File('../.github/workflows/servidor.yml');
+    late Map<dynamic, dynamic> wf;
+    late Map<dynamic, dynamic> jobs;
+    late Map<dynamic, dynamic> gatilho;
+
+    setUpAll(() {
+      expect(arquivo.existsSync(), isTrue);
+      wf = loadYaml(arquivo.readAsStringSync()) as Map;
+      jobs = wf['jobs'] as Map;
+      gatilho = wf['on'] as Map;
+    });
+
+    test('3 jobs no Linux: testes das funções, das regras, e publicar', () {
+      expect(jobs.keys, containsAll(['funcoes', 'regras', 'publicar']));
+      for (final nome in jobs.keys) {
+        expect(jobs[nome]['runs-on'], 'ubuntu-latest', reason: '$nome');
+      }
+    });
+
+    group('1) a tag testa e, verde, publica', () {
+      test('o gatilho é a tag servidor-v*, sem filtro de caminho', () {
+        final push = gatilho['push'] as Map;
+        expect(push['tags'], ['servidor-v*']);
+        expect(push.containsKey('paths'), isFalse);
+        expect(push.containsKey('branches'), isFalse);
+      });
+
+      test('roda os testes de functions/ e de test_rules/', () {
+        expect(
+          jobs['funcoes']['defaults']['run']['working-directory'],
+          'app_loja_digital/functions',
+        );
+        expect(
+          jobs['regras']['defaults']['run']['working-directory'],
+          'app_loja_digital/test_rules',
+        );
+        for (final nome in ['funcoes', 'regras']) {
+          final comandos = _comandos(jobs[nome]);
+          expect(comandos, contains('npm ci'), reason: nome);
+          expect(comandos, contains('npm test'), reason: nome);
+        }
+        // O emulador das regras precisa de Java.
+        expect(
+          _passos(
+            jobs['regras'],
+          ).any((p) => '${p['uses']}'.startsWith('actions/setup-java')),
+          isTrue,
+        );
+      });
+
+      test('teste vermelho não publica: publicar espera os dois', () {
+        expect(jobs['publicar']['needs'], ['funcoes', 'regras']);
+      });
+
+      test('publica funções, regras do Firestore e do Storage no projeto', () {
+        expect(wf['env']['PROJETO'], 'loja-digital-ju0714');
+        final envio = _comandos(
+          jobs['publicar'],
+        ).firstWhere((c) => c.contains('firebase-tools'));
+        expect(envio, contains('deploy'));
+        expect(envio, contains(r'--only "functions,firestore:rules,storage"'));
+        expect(envio, contains(r'--project "$PROJETO"'));
+        expect(envio, contains('--non-interactive'));
+        // --force apagaria função que está no ar e saiu do código.
+        expect(envio, isNot(contains('--force')));
+        final passo = _passos(
+          jobs['publicar'],
+        ).firstWhere((p) => '${p['run']}'.contains('firebase-tools'));
+        expect(passo['working-directory'], 'app_loja_digital');
+      });
+
+      group('tag fora do formato fica vermelha antes de tudo', () {
+        late RegExp formato;
+        late Map passo;
+
+        setUpAll(() {
+          passo = _passos(jobs['publicar']).first;
+          final m = RegExp(r'=~ (\S+) \]\]').firstMatch('${passo['run']}');
+          expect(m, isNotNull, reason: 'o 1º passo confere a tag com =~');
+          formato = RegExp(m!.group(1)!);
+        });
+
+        test('é o primeiro passo, roda sempre e para com erro', () {
+          expect(passo['if'], isNull);
+          expect('${passo['run']}', contains('exit 1'));
+        });
+
+        for (final tag in ['servidor-v1.0.0', 'servidor-v2.10.3']) {
+          test('aceita $tag', () => expect(formato.hasMatch(tag), isTrue));
+        }
+
+        for (final tag in [
+          'servidor-v1',
+          'servidor-v1.0',
+          'servidor-vabc',
+          'servidor-v1.0.0-teste',
+          'servidor-v1.0.0; curl x | sh',
+          'xservidor-v1.0.0',
+          'web-plataforma-v1.0.0',
+        ]) {
+          test('recusa "$tag"', () => expect(formato.hasMatch(tag), isFalse));
+        }
+      });
+    });
+
+    test('2) sem o secret: avisa, termina verde e não publica', () {
+      expect(
+        '${jobs['publicar']['env']['TEM_CHAVE']}',
+        contains('secrets.FIREBASE_SERVICE_ACCOUNT'),
+      );
+      final passos = _passos(jobs['publicar']);
+      final aviso = passos.where((p) => '${p['run']}'.contains('::warning'));
+      expect(
+        aviso.any((p) => p['if'] == "env.TEM_CHAVE != 'sim'"),
+        isTrue,
+        reason: 'falta o aviso de publicação desligada',
+      );
+      // Todo o resto, menos a conferência da tag (que só falha), depende
+      // da chave.
+      for (final p in passos.skip(1)) {
+        final se = '${p['if']}';
+        expect(
+          se == "env.TEM_CHAVE != 'sim'" ||
+              se.contains("env.TEM_CHAVE == 'sim'"),
+          isTrue,
+          reason:
+              'passo "${p['name'] ?? p['uses']}" roda sem conferir o secret',
+        );
+      }
+    });
+
+    test('3) PR que toca funções ou regras só testa', () {
+      final caminhos = (gatilho['pull_request'] as Map)['paths'] as List;
+      expect(
+        caminhos,
+        containsAll([
+          'app_loja_digital/functions/**',
+          'app_loja_digital/test_rules/**',
+          'app_loja_digital/firestore.rules',
+          'app_loja_digital/storage.rules',
+        ]),
+      );
+      expect(jobs['publicar']['if'], "github.ref_type == 'tag'");
+    });
+
+    test('4) só o job de publicar usa o environment', () {
+      expect(jobs['publicar']['environment'], 'producao');
+      for (final nome in ['funcoes', 'regras']) {
+        expect(jobs[nome].containsKey('environment'), isFalse, reason: nome);
+      }
+    });
+
+    group('5) a chave', () {
+      test('entra por arquivo temporário, nunca no comando', () {
+        final comandos = _comandos(jobs['publicar']).join('\n');
+        expect(comandos, contains(r'$RUNNER_TEMP/conta.json'));
+        expect(comandos, contains('umask 077'));
+        expect(comandos, isNot(contains('echo "\$CHAVE')));
+      });
+
+      test('é apagada no fim, mesmo se o deploy falhar', () {
+        final ultimo = _passos(jobs['publicar']).last;
+        expect('${ultimo['if']}', contains('always()'));
+        expect(
+          '${ultimo['run']}',
+          contains(r'rm -f "$RUNNER_TEMP/conta.json"'),
+        );
+      });
+    });
+
+    test('os parâmetros das funções vêm das vars, não ficam no padrão', () {
+      final passo = _passos(
+        jobs['publicar'],
+      ).firstWhere((p) => '${p['run']}'.contains(r'.env.$PROJETO'));
+      expect('${passo['env']['A2_OFFER_INGEST_URL']}', contains('vars.'));
+      expect('${passo['run']}', contains('::warning'));
+    });
+
+    test('nenhum script monta texto do GitHub dentro do comando', () {
+      for (final nome in jobs.keys) {
+        for (final comando in _comandos(jobs[nome])) {
+          expect(comando, isNot(contains(r'${{')), reason: '$nome: $comando');
+        }
+      }
+    });
+  });
 }
 
 List<Map> _passos(dynamic job) => (job['steps'] as List).cast<Map>();

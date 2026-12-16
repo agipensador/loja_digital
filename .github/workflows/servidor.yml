@@ -1,0 +1,190 @@
+# Esteira do servidor da Loja: Cloud Functions + regras do Firestore e do
+# Storage (L35).
+#
+# Antes desta esteira o servidor só ia para o ar pela máquina do dono, com a
+# sessão do `firebase login` — que vence (medido em 15/12/2026). Com o dono
+# longe, nada subia. Mesmo molde do web.yml.
+#
+# O QUE RODA QUANDO
+#   PR que toca functions/ ou regras ... testes das funções e das regras.
+#                                        Não manda nada para o ar.
+#   tag servidor-v<x.y.z> ............. os mesmos testes e, verdes, publica
+#                                        functions, firestore:rules e storage
+#                                        no projeto loja-digital-ju0714.
+#
+# ORDEM: servidor primeiro (esta tag), site depois (web-plataforma-v<x>). O
+# site novo pode chamar uma função que só existe no servidor novo.
+#
+# ENQUANTO NÃO EXISTIR O SECRET `FIREBASE_SERVICE_ACCOUNT` no environment
+# `producao`, a publicação fica DESLIGADA: o job avisa o que falta e termina
+# verde. Receita e papéis da conta: app_loja_digital/docs/PUBLICAR_WEB.md §8.
+
+name: Servidor (funções e regras)
+
+on:
+  pull_request:
+    paths:
+      - "app_loja_digital/functions/**"
+      - "app_loja_digital/test_rules/**"
+      - "app_loja_digital/firestore.rules"
+      - "app_loja_digital/storage.rules"
+      - "app_loja_digital/firebase.json"
+      - ".github/workflows/servidor.yml"
+  # Sem `paths` no push: com filtro de caminho uma tag poderia ser ignorada
+  # (o GitHub compara o diff do commit, que numa tag pode estar vazio).
+  push:
+    tags: ["servidor-v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: servidor-${{ github.ref }}
+  # Publicação pela metade é pior que publicação atrasada: só PR cancela.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "22"
+  PROJETO: "loja-digital-ju0714"
+
+jobs:
+  funcoes:
+    name: Testes das funções
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app_loja_digital/functions
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app_loja_digital/functions/package-lock.json
+
+      - name: Baixar dependências
+        run: npm ci
+
+      - name: Tipos
+        run: npm run lint
+
+      - name: Testes
+        run: npm test
+
+  regras:
+    name: Testes das regras
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app_loja_digital/test_rules
+    steps:
+      - uses: actions/checkout@v4
+
+      # firebase-tools 13 (o do test_rules) roda o emulador com Java 17.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app_loja_digital/test_rules/package-lock.json
+
+      - name: Baixar dependências
+        run: npm ci
+
+      # O pretest (checar.mjs) confere Java e porta antes de subir o emulador.
+      - name: Testes
+        run: npm test
+
+  publicar:
+    name: Publicar no Firebase
+    # Só tag. PR e execução manual nunca chegam aqui.
+    if: github.ref_type == 'tag'
+    needs: [funcoes, regras]
+    runs-on: ubuntu-latest
+    environment: producao
+    env:
+      # Nome da tag por env, nunca `${{ }}` dentro de `run:`: o nome de uma tag
+      # é texto livre e, interpolado no script, seria executado como comando.
+      TAG: ${{ github.ref_name }}
+      # `secrets` não pode ser lido num `if:` de job, mas pode virar env.
+      TEM_CHAVE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' && 'sim' || 'nao' }}
+    steps:
+      # O gatilho `servidor-v*` aceita qualquer coisa depois do v. Tag torta
+      # fica vermelha aqui, antes de qualquer outro passo.
+      - name: Conferir o formato da tag
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^servidor-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Tag fora do formato::Use servidor-v<x.y.z> (ex.: servidor-v1.0.0). Nada foi publicado."
+            exit 1
+          fi
+
+      - name: Sem a chave, não publica nada
+        if: env.TEM_CHAVE != 'sim'
+        run: |
+          echo "::warning title=Publicação desligada::Crie o secret FIREBASE_SERVICE_ACCOUNT no environment producao (receita em app_loja_digital/docs/PUBLICAR_WEB.md §8) para a tag $TAG ir para o ar. Os testes passaram; nada foi publicado."
+
+      - uses: actions/checkout@v4
+        if: env.TEM_CHAVE == 'sim'
+
+      - uses: actions/setup-node@v4
+        if: env.TEM_CHAVE == 'sim'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app_loja_digital/functions/package-lock.json
+
+      # O predeploy do firebase.json compila com `tsc`, que vem daqui.
+      - name: Dependências das funções
+        if: env.TEM_CHAVE == 'sim'
+        working-directory: app_loja_digital/functions
+        run: npm ci
+
+      # Os parâmetros das funções (defineString) vêm do functions/.env, que
+      # não vai para o git. No deploy sem perguntas, parâmetro sem valor fica
+      # com o padrão — e o padrão de A2_OFFER_INGEST_URL é vazio, que DESLIGA
+      # o envio ao A2. Os valores vêm das variáveis (vars) do environment.
+      - name: Parâmetros das funções
+        if: env.TEM_CHAVE == 'sim'
+        working-directory: app_loja_digital/functions
+        env:
+          A2_OFFER_INGEST_URL: ${{ vars.A2_OFFER_INGEST_URL }}
+          LOJAS_SITE_URL: ${{ vars.LOJAS_SITE_URL }}
+        run: |
+          set -euo pipefail
+          arquivo=".env.$PROJETO"
+          : > "$arquivo"
+          if [ -n "$A2_OFFER_INGEST_URL" ]; then
+            printf 'A2_OFFER_INGEST_URL=%s\n' "$A2_OFFER_INGEST_URL" >> "$arquivo"
+          else
+            echo "::warning title=Envio ao A2 desligado::A variável A2_OFFER_INGEST_URL do environment producao está vazia; as funções sobem com o envio ao A2 desligado."
+          fi
+          if [ -n "$LOJAS_SITE_URL" ]; then
+            printf 'LOJAS_SITE_URL=%s\n' "$LOJAS_SITE_URL" >> "$arquivo"
+          fi
+
+      - name: Entrar na conta de serviço
+        if: env.TEM_CHAVE == 'sim'
+        env:
+          CHAVE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$CHAVE" > "$RUNNER_TEMP/conta.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/conta.json" >> "$GITHUB_ENV"
+
+      # Sem --force: se o servidor no ar tiver uma função que o código não tem
+      # mais, o deploy sem perguntas PARA em vez de apagá-la. Apagar função é
+      # decisão do dono, na máquina dele.
+      - name: Funções e regras
+        if: env.TEM_CHAVE == 'sim'
+        working-directory: app_loja_digital
+        run: npx -y firebase-tools@14 deploy --only "functions,firestore:rules,storage" --project "$PROJETO" --non-interactive
+
+      # Roda mesmo se o deploy falhar: a chave não fica no disco do runner.
+      - name: Apagar a chave
+        if: always() && env.TEM_CHAVE == 'sim'
+        run: rm -f "$RUNNER_TEMP/conta.json"
