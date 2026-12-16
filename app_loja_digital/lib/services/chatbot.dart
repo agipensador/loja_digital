@@ -248,8 +248,9 @@ class Chatbot {
             '1. Toque no produto e escolha o tamanho/variante.\n'
             '2. "Adicionar ao carrinho" → "Continuar para entrega".\n'
             '3. Digite o CEP: o endereço é preenchido sozinho.\n'
-            '4. Escolha como quer receber e a forma de pagamento.\n'
-            '5. "Finalizar pedido". Pronto! Acompanhe em "Meus pedidos".',
+            '4. Escolha como quer receber.\n'
+            '5. "Enviar pedido pelo WhatsApp": o pedido vai pronto para a '
+            'loja, que confirma os valores e combina o pagamento com você.',
             related: ['pagamento', 'entrega'],
           ),
     ),
@@ -318,9 +319,8 @@ class Chatbot {
       ],
       answer:
           (c) => const ChatAnswer(
-            'Você pode pagar com Pix ou cartão de crédito, com a segurança do '
-            'Mercado Pago. O dinheiro vai direto para a loja e o pedido é '
-            'confirmado assim que o pagamento é aprovado.',
+            'Por enquanto o pagamento é combinado direto com a loja: no fim da '
+            'compra, o pedido vai pelo WhatsApp e a loja diz como pagar.',
             related: ['parcelamento', 'seguranca'],
           ),
     ),
@@ -331,9 +331,8 @@ class Chatbot {
       keywords: ['parcel', 'vezes', 'prestacao', 'sem juros'],
       answer:
           (c) => const ChatAnswer(
-            'No cartão de crédito, o Mercado Pago mostra as opções de '
-            'parcelamento na hora de pagar. Juros e número de parcelas dependem '
-            'da loja e do seu cartão.',
+            'O parcelamento é combinado com a loja, junto com o pagamento, '
+            'depois que você envia o pedido pelo WhatsApp.',
             related: ['pagamento'],
           ),
     ),
@@ -352,10 +351,9 @@ class Chatbot {
       ],
       answer:
           (c) => const ChatAnswer(
-            'Se o Pix expirou ou o cartão foi recusado, nada foi cobrado e os '
-            'produtos voltam para o estoque. Faça o pedido de novo e tente '
-            'outra forma de pagamento. Se apareceu cobrança, fale com a gente '
-            'no WhatsApp com o comprovante.',
+            'Por enquanto o pagamento é combinado direto com a loja, pelo '
+            'WhatsApp. Se algo deu errado ou apareceu uma cobrança, fale com a '
+            'loja e mande o comprovante.',
             whatsappText:
                 'Olá! Tive um problema com o pagamento do meu pedido.',
             related: ['pagamento'],
@@ -375,9 +373,9 @@ class Chatbot {
       ],
       answer:
           (c) => const ChatAnswer(
-            'Sim. O pagamento é processado pelo Mercado Pago: o app não guarda '
-            'os dados do seu cartão. Seus dados ficam protegidos e você pode '
-            'pedir a exclusão da conta a qualquer momento em "Perfil".',
+            'Sim. Por enquanto nenhum pagamento é feito pelo site: você combina '
+            'com a loja pelo WhatsApp, e o app não pede dados de cartão. Você '
+            'pode pedir a exclusão da conta a qualquer momento em "Perfil".',
             related: ['privacidade'],
           ),
     ),
@@ -474,8 +472,8 @@ class Chatbot {
       answer:
           (c) => const ChatAnswer(
             'Fale com a loja o quanto antes. Enquanto o pedido está "Em '
-            'separação" o cancelamento é mais simples, e o valor é estornado '
-            'pelo Mercado Pago na mesma forma de pagamento.',
+            'separação" o cancelamento é mais simples, e a loja combina com você '
+            'a devolução do que já foi pago.',
             whatsappText: 'Olá! Quero cancelar meu pedido nº ',
             related: ['troca_devolucao'],
           ),

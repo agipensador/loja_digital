@@ -3,19 +3,14 @@ import 'package:app_loja_digital/models/address.dart';
 import 'package:app_loja_digital/models/cadastro_na_loja.dart';
 import 'package:app_loja_digital/models/cart_product.dart';
 import 'package:app_loja_digital/models/delivery_option.dart';
-import 'package:app_loja_digital/models/item_size.dart';
-import 'package:app_loja_digital/models/order.dart';
-import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:app_loja_digital/services/banco_do_cadastro.dart';
-import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 class CartManager extends ChangeNotifier {
   CartManager();
-
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   final List<CartProduct> items = [];
 
@@ -37,9 +32,6 @@ class CartManager extends ChangeNotifier {
 
   /// Data preferida pelo cliente (entrega própria); a loja define a final.
   DateTime? selectedDeliveryDate;
-
-  /// Taxa da plataforma desta loja (valor e quem paga) — vem do TenantManager.
-  ServiceFeeConfig serviceFeeConfig = const ServiceFeeConfig();
 
   void selectDeliveryOption(DeliveryOption? option) {
     deliveryOption = option;
@@ -106,13 +98,7 @@ class CartManager extends ChangeNotifier {
 
   num get subtotalPrice => productsPrice;
 
-  /// Parte da taxa da plataforma que o CLIENTE paga (0 quando a loja
-  /// absorve — padrão). A plataforma sempre recebe [platformFee] via split.
-  num get serviceFee => items.isEmpty ? 0 : serviceFeeConfig.chargedToCustomer;
-
-  num get platformFee => items.isEmpty ? 0 : serviceFeeConfig.amount;
-
-  num get totalPrice => productsPrice + deliveryPrice + serviceFee;
+  num get totalPrice => productsPrice + deliveryPrice;
 
   bool get isCartValid {
     if (items.isEmpty) return false;
@@ -198,125 +184,15 @@ class CartManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---------------------------------------------------------------------------
-  // Checkout — cria o pedido e dá baixa no estoque de forma transacional.
-  // ---------------------------------------------------------------------------
-
-  Future<Order> checkout({String paymentMethod = ''}) async {
-    if (_userId == null) {
-      throw StateError('Usuário não logado');
-    }
-    if (!isCartValid) {
-      throw CheckoutException('Há itens sem estoque no carrinho');
-    }
-    if (address == null) {
-      throw CheckoutException('Endereço de entrega não informado');
-    }
-
-    final order = Order.fromCartManager(this);
-    order.payment = paymentMethod;
-
-    // Agrupa os itens por produto (um produto pode ter vários tamanhos).
-    final Map<String, List<CartProduct>> byProduct = {};
+  /// Troca os produtos dos itens pelos relidos agora (L34: conferência do
+  /// estoque antes de enviar). Assim a tela e a mensagem usam o preço atual.
+  /// Produto que sumiu ([lidos] com `null`) fica como estava: a tela já
+  /// avisou e segura o envio.
+  void atualizarProdutos(Map<String, Product?> lidos) {
     for (final cp in items) {
-      byProduct.putIfAbsent(cp.productId, () => []).add(cp);
+      final agora = lidos[cp.productId];
+      if (agora != null) cp.product = agora;
     }
-
-    final counterRef = Tenant.col('counters').doc('ordercounter');
-
-    await _firestore.runTransaction((tx) async {
-      // ---- LEITURAS (devem vir antes de qualquer escrita) ----
-      final counterSnap = await tx.get(counterRef);
-      final Map<String, Map<String, dynamic>> productData = {};
-      for (final pid in byProduct.keys) {
-        final snap = await tx.get(Tenant.col('products').doc(pid));
-        if (!snap.exists) {
-          throw CheckoutException('Produto indisponível');
-        }
-        productData[pid] = snap.data()!;
-      }
-
-      // ---- VALIDA E CALCULA NOVO ESTOQUE ----
-      final Map<String, List<Map<String, dynamic>>> newSizes = {};
-      for (final entry in byProduct.entries) {
-        final data = productData[entry.key]!;
-        final sizes = List<Map<String, dynamic>>.from(
-          (data['sizes'] as List<dynamic>? ?? []).map(
-            (e) => Map<String, dynamic>.from(e as Map),
-          ),
-        );
-
-        for (final cp in entry.value) {
-          final index = sizes.indexWhere((s) => s['name'] == cp.size);
-          if (index < 0) {
-            throw CheckoutException(
-              'Tamanho "${cp.size}" indisponível para ${cp.product?.name}',
-            );
-          }
-          final size = ItemSize.fromMap(sizes[index]);
-          final int stock = size.stockAt(cp.locationId);
-          if (stock < cp.quantity) {
-            throw CheckoutException(
-              'Estoque insuficiente para ${cp.product?.name} (${cp.size})',
-            );
-          }
-          size.setStockAt(cp.locationId, stock - cp.quantity);
-          sizes[index] = size.toMap();
-        }
-        newSizes[entry.key] = sizes;
-      }
-
-      final int current =
-          counterSnap.exists ? (counterSnap.data()!['current'] ?? 0) as int : 0;
-      final int nextId = current + 1;
-
-      // ---- ESCRITAS ----
-      for (final e in newSizes.entries) {
-        tx.update(Tenant.col('products').doc(e.key), {
-          'sizes': e.value,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      }
-      tx.set(counterRef, {'current': nextId});
-
-      order.orderId = nextId.toString();
-      tx.set(Tenant.col('orders').doc(order.orderId), order.toMap());
-    });
-
-    // Reflete a baixa também nos objetos em memória.
-    for (final cp in items) {
-      final size = cp.itemSize;
-      if (size != null) {
-        size.setStockAt(
-          cp.locationId,
-          size.stockAt(cp.locationId) - cp.quantity,
-        );
-      }
-    }
-
-    await clear();
-    return order;
-  }
-
-  Future<void> clear() async {
-    if (_userId != null) {
-      final snap = await _userCartRef().get();
-      for (final doc in snap.docs) {
-        await doc.reference.delete();
-      }
-    }
-    items.clear();
-    address = null;
-    deliveryOption = null;
-    selectedDeliveryDate = null;
     notifyListeners();
   }
-}
-
-class CheckoutException implements Exception {
-  CheckoutException(this.message);
-  final String message;
-
-  @override
-  String toString() => message;
 }

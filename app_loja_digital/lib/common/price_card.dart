@@ -13,32 +13,11 @@ class PriceCard extends StatelessWidget {
   final String buttonText;
   final VoidCallback? onPressed;
 
-  void _explainServiceFee(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Taxa de serviço'),
-        content: const Text(
-          'Esta taxa cobre os custos das transações de pagamento '
-          '(Pix/cartão) e da operação do aplicativo. Ela é cobrada uma '
-          'única vez por pedido.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Entendi'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final cartManager = context.watch<CartManager>();
     final productsPrice = cartManager.productsPrice;
     final deliveryPrice = cartManager.deliveryPrice;
-    final serviceFee = cartManager.serviceFee;
     final totalPrice = cartManager.totalPrice;
 
     return Card(
@@ -51,10 +30,7 @@ class PriceCard extends StatelessWidget {
             const Text(
               'Resumo do Pedido',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 16,
-              ),
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
             ),
             const SizedBox(height: 12),
             Row(
@@ -71,29 +47,6 @@ class PriceCard extends StatelessWidget {
                 children: <Widget>[
                   const Text('Entrega'),
                   Text(Br.money(deliveryPrice)),
-                ],
-              ),
-            ],
-            if (serviceFee > 0) ...[
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      const Text('Taxa de serviço'),
-                      const SizedBox(width: 4),
-                      InkWell(
-                        onTap: () => _explainServiceFee(context),
-                        child: Icon(
-                          Icons.info_outline,
-                          size: 16,
-                          color: Theme.of(context).primaryColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(Br.money(serviceFee)),
                 ],
               ),
             ],
@@ -121,14 +74,12 @@ class PriceCard extends StatelessWidget {
               style: ElevatedButton.styleFrom(
                 backgroundColor: Theme.of(context).primaryColor,
                 foregroundColor: Colors.white,
-                disabledBackgroundColor:
-                    Theme.of(context).primaryColor.withAlpha(100),
+                disabledBackgroundColor: Theme.of(
+                  context,
+                ).primaryColor.withAlpha(100),
                 disabledForegroundColor: Colors.white70,
               ),
-              child: Text(
-                buttonText,
-                style: const TextStyle(fontSize: 16),
-              ),
+              child: Text(buttonText, style: const TextStyle(fontSize: 16)),
             ),
           ],
         ),

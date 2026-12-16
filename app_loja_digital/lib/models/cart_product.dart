@@ -28,15 +28,12 @@ class CartProduct {
     });
   }
 
-  // ignore: unused_field
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-
   String? id; // id do documento no sub-collection cart
   late String productId;
   late int quantity;
   late String size;
 
-  /// Unidade física que vai atender (e dar baixa no estoque d)este item.
+  /// Unidade física que vai atender este item.
   late String locationId;
 
   Product? product; // pode ser null até o carregamento terminar
@@ -60,21 +57,6 @@ class CartProduct {
       'quantity': quantity,
       'size': size,
       'locationId': locationId,
-    };
-  }
-
-  /// Snapshot rico usado ao criar um pedido (independe do produto persistir).
-  Map<String, dynamic> toOrderItemMap() {
-    return {
-      'pid': productId,
-      'quantity': quantity,
-      'size': size,
-      'locationId': locationId,
-      'name': product?.name ?? '',
-      'price': unitPrice,
-      'image': (product?.images.isNotEmpty ?? false)
-          ? product!.coverThumb
-          : '',
     };
   }
 

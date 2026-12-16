@@ -4,10 +4,50 @@
 > o que já funciona, o que falta e o que só você (Giovanni) precisa fazer.
 > Detalhe técnico completo e checklist por fase: [ARQUITETURA_SAAS.md](ARQUITETURA_SAAS.md).
 
-**Última atualização:** 2026-12-15
+**Última atualização:** 2026-12-16
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
+
+### Rodada 2026-12-16 — a compra termina no WhatsApp da loja (tarefa L34, Opus)
+- **Tela "Entrega"** (antes "Pagamento"): endereço, como receber (e o dia
+  preferido na entrega da loja) e o resumo com itens, entrega e total. Saiu
+  "Forma de pagamento" e a taxa da plataforma (sem pagamento no site não há
+  taxa): itens + entrega = total, na tela e na mensagem. O botão do endereço
+  virou "Escolher a entrega".
+- **Fim:** os textos da ficha ("O pagamento pelo site ainda não está ligado
+  nesta loja." · "Seu carrinho fica guardado.") e "Enviar pedido pelo
+  WhatsApp", para o número da unidade dos itens (telefone da unidade com 10
+  dígitos ou mais; sem o 55, ganha o 55). Sem número: só o aviso, sem botão.
+  Nunca o WhatsApp da InfoRizz. Loja suspensa: "Esta loja está
+  temporariamente indisponível.", sem botão. O carrinho fica.
+- **Mensagem** (funções puras em `lib/models/pedido_whatsapp.dart`): "Olá!
+  Quero este pedido da <loja>:", uma linha por item ("2x Nome (variante) —
+  R$ 25,00 (R$ 12,50 cada)"), entrega (forma e valor; em casa, endereço e dia
+  preferido; retirada sem endereço), total e "Valores a confirmar pela loja."
+- **Duas unidades:** uma mensagem e um botão por unidade, com o nome dela; a
+  entrega escolhida vale para a do primeiro item, nas outras "Entrega: a
+  combinar com a loja" e o total só dos itens dela.
+- **Estoque:** antes de mostrar o botão, relê os produtos no servidor (até
+  10 s). Sem estoque, opção ou produto que sumiu: aviso de qual e o envio fica
+  seguro. Preço novo: aviso, e a mensagem sai com o atual. Sem rede: aviso e
+  "Tentar de novo". O link fica pronto antes, e o toque abre o WhatsApp sem
+  espera (o navegador não bloqueia a janela).
+- **Saiu do app:** a transação (`CartManager.checkout`, `CheckoutException`,
+  `clear`), `Order.fromCartManager`/`toMap`, `CartProduct.toOrderItemMap` e
+  a taxa no `CartManager`/`PriceCard`. Cancelar e devolver estoque pela
+  equipe continuam (`Order.cancel`).
+- **Regras:** `orders` create `false` para todos; `counters` só equipe;
+  `products` sem o ramo do cliente; `isStoreCustomer` saiu. O cliente segue
+  lendo os próprios pedidos e respondendo `deliveryChange`.
+- **Perfil:** "Formas de pagamento" escondido (`kPagamentoNoSite = false`).
+  **Atendimento:** 6 respostas ao cliente que prometiam pagar ou finalizar
+  pelo site foram corrigidas (como comprar, formas de pagamento,
+  parcelamento, pagamento recusado, segurança, cancelar).
+- Esse pedido não aparece no painel nem baixa o estoque sozinho: a loja lança
+  "Venda no balcão" (Head, 15/12). Testes: 317 do Flutter (eram 281) e 115
+  das regras no emulador (eram 105). **Nada publicado**: as regras sobem
+  junto com o app.
 
 ### Rodada 2026-12-15 — entrar com Google no site (tarefa L32, Opus)
 - **"Entrar com Google"** no login, no cadastro e em "Criar minha loja",
@@ -565,7 +605,7 @@ simulado (mock) de propósito, com a estrutura pronta para o Mercado Pago real.
 | **Multi-tenant** | Todos os dados vivem em `stores/{storeId}/...`. Trocar de loja em dev é escolher a config no VS Code (ou `--dart-define=STORE_ID`). |
 | **Papéis por loja** | Até **3 admins-master** (o criador é o 1º) e **5 admins**. Tela **Equipe** (só master). Cliente pertence só à loja onde se cadastrou. |
 | **Planos + Assinatura** | 4 planos, trial de 60 dias, carência de 5, suspensão automática por data. Tela **Assinatura** (só master) com pagamento **simulado** Pix/cartão. |
-| **Taxa de serviço** | R$ 1,99 por pedido no checkout do cliente, com ícone ℹ️ explicando. |
+| **Taxa de serviço** | R$ 1,99 por pedido no checkout do cliente, com ícone ℹ️ explicando. Desde a L34 (16/12) fora da tela: sem pagamento no site, não há taxa. |
 | **Entrega + rastreio** | Admin informa método (Correios/motoboy/transportadora/retirada) + código ao despachar; cliente copia o código e clica em **Rastrear**. |
 | **Qualidade** | `flutter analyze` limpo (só avisos herdados) e **11 testes passando** (`test/billing_test.dart`). |
 

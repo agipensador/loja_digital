@@ -1,6 +1,11 @@
 # Pagamentos — estratégia e configuração
 
-Status: v1 — 2026-07-16
+Status: v1 — 2026-07-16 · atualizado em 2026-12-16 (L34: sem pagamento no site)
+
+> **Hoje (L34, 16/12/2026):** a loja não cobra pelo site. A compra termina
+> no WhatsApp da unidade (seção "Sem pagamento no site", abaixo). Cartão,
+> Mercado Pago e Asaas ficam desligados; o primeiro pagamento dentro da loja
+> será o Pix direto (L22 a L28).
 
 ## Resumo das suas perguntas
 
@@ -70,8 +75,50 @@ descompila e rouba, podendo movimentar sua conta). Então:
    `FakePaymentService` por `MercadoPagoService` no `main.dart`.
 4. Testar com credenciais **sandbox** do MP antes de produção.
 
-> Observação: enquanto o backend não existe, o app segue com pagamento
-> **simulado** (o pedido é criado e o estoque baixa), sem cobrança real.
+> Observação (L34, 16/12/2026): o pagamento simulado do checkout saiu. O
+> app não cria pedido nem baixa estoque; a compra vai pelo WhatsApp da loja.
+> `PaymentService`, `PaymentManager` e as telas de cartão continuam no código,
+> sem entrada no Perfil (`kPagamentoNoSite = false`).
+
+## Sem pagamento no site: a compra termina no WhatsApp (L34 — 16/12/2026)
+
+Ficha: `_hub/fichas/LOJA-armarinhos-da-ju.md` (textos decididos lá).
+
+- **Tela "Entrega"** (`lib/screens/checkout/`): endereço, forma de receber
+  (e dia preferido na entrega da loja), resumo com itens, entrega e total.
+  Não há "Forma de pagamento" nem taxa da plataforma: sem pagamento no site
+  não há taxa, mesmo que a loja a repasse ao cliente. Itens + entrega =
+  total, na tela e na mensagem (conta em centavos).
+- **Fim:** "O pagamento pelo site ainda não está ligado nesta loja." ·
+  "Seu carrinho fica guardado." · botão "Enviar pedido pelo WhatsApp", só se
+  a unidade dos itens tem número (telefone da unidade com 10 dígitos ou mais;
+  sem o 55, ganha o 55). Sem número: só o aviso. Nunca o WhatsApp da
+  InfoRizz. Loja suspensa: "Esta loja está temporariamente indisponível.",
+  sem botão. O carrinho fica depois de enviar.
+- **Mensagem** (`lib/models/pedido_whatsapp.dart`, funções puras):
+  "Olá! Quero este pedido da <loja>:" (com "(<unidade>)" quando a loja tem
+  mais de uma), uma linha por item ("2x Nome (variante) — R$ 25,00 (R$ 12,50
+  cada)"), a entrega (forma e valor; em casa, o endereço e o dia preferido;
+  retirada, sem o endereço do cliente), o total e "Valores a confirmar pela
+  loja." Nada de CPF, e-mail ou outro dado.
+- **Duas unidades:** uma mensagem e um botão por unidade, com o nome dela. A
+  entrega escolhida vale para a unidade do primeiro item (a que deu as
+  opções); nas outras, "Entrega: a combinar com a loja", e o total é só o dos
+  itens dela.
+- **Estoque:** ao abrir a tela (e quando o carrinho muda), os produtos são
+  relidos no servidor (até 10 s). Item sem estoque na unidade, opção ou
+  produto que sumiu: aviso de qual, e o envio fica seguro. Preço novo: aviso,
+  e a mensagem sai com o preço atual. Sem rede: aviso e "Tentar de novo". O
+  link fica pronto antes do toque, que abre o WhatsApp sem espera (o
+  navegador bloquearia a janela aberta depois de um `await`).
+- **Banco:** nada é gravado em `orders`, `counters` nem `products`. Regras:
+  `orders` create `false` para todos (o pedido pago nascerá pelo servidor,
+  na `criarPedido` da L22); `counters` só equipe; `products` sem o ramo do
+  cliente. O cliente segue lendo os próprios pedidos e respondendo
+  `deliveryChange`; cancelar e devolver estoque pela equipe continua.
+- **Limite:** esse pedido não aparece no painel nem baixa o estoque sozinho;
+  a loja lança "Venda no balcão" (decisão do Head, 15/12).
+
 
 ## Pix direto (pagamento combinado com a loja)
 
