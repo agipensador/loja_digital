@@ -152,9 +152,11 @@ platform/
   da loja: não há regra de collectionGroup para `customers`.
 - `cart/` e `favorites/` dentro do cliente: só a pessoa, mesmo antes do
   cadastro.
-- `isStoreCustomer` (pedido, contador e estoque no checkout do app) olha o
-  cadastro na loja e a conta não bloqueada. Fechar essas três para o cliente é
-  a L34.
+- L34 (16/12): o cliente não grava pedido, contador nem produto. `orders`
+  create é `false` para todos (o pedido pago nasce pelo servidor), `counters`
+  é só da equipe e `products` não tem mais o ramo do cliente; o
+  `isStoreCustomer` saiu. O cliente segue lendo os próprios pedidos e
+  respondendo `deliveryChange`.
 - A equipe não lê mais `users/{uid}` (só a pessoa e o superadmin).
 
 ### 2.6 Servidor (`functions/`, desde a L6 — 2026-12-07)
