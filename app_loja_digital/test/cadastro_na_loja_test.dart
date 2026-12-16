@@ -85,6 +85,42 @@ class _BancoFalso implements BancoDoCadastro {
   }
 }
 
+class _PassosFalsos implements PassosDaExclusao {
+  bool dono = false;
+  Object? lojas;
+  String? falhaEm;
+  final List<String> chamadas = [];
+
+  Future<void> _passo(String nome) async {
+    chamadas.add(nome);
+    if (falhaEm == nome) throw StateError('falhou em $nome');
+  }
+
+  @override
+  Future<bool> donoDeAlgumaLoja() async {
+    await _passo('dono?');
+    return dono;
+  }
+
+  @override
+  Future<Object?> lerLojas() async {
+    await _passo('lojas');
+    return lojas;
+  }
+
+  @override
+  Future<void> apagarCadastro(String loja) => _passo('cadastro:$loja');
+
+  @override
+  Future<void> sairDaEquipe() => _passo('equipe');
+
+  @override
+  Future<void> apagarPerfil() => _passo('perfil');
+
+  @override
+  Future<void> apagarConta() => _passo('conta');
+}
+
 const _ana = ContaQueEntra(
   uid: 'u1',
   nome: ' Ana ',
@@ -122,6 +158,11 @@ void main() {
       final politica = const LegalScreen(LegalDocument.privacy).body;
       expect(politica, contains(trecho));
       expect(politica, contains('versão 2026-12'));
+      expect(
+        politica,
+        contains('cada loja vê apenas os dados de quem entrou nela.'),
+      );
+      expect(politica, isNot(contains('loja onde você possui conta')));
       expect(User.currentTermsVersion, '2026-12');
     });
   });
@@ -271,6 +312,111 @@ void main() {
     });
   });
 
+  group('na dúvida (leitura que falhou)', () {
+    test('carrinho e favoritos ainda perguntam "Entrar"', () {
+      expect(precisaPerguntar(null), isTrue);
+      expect(precisaPerguntar(false), isTrue);
+      expect(precisaPerguntar(true), isFalse);
+    });
+
+    test('o Perfil não mostra o cartão', () {
+      expect(
+        mostraCartaoNoPerfil(
+          clienteDaLoja: null,
+          agoraNao: false,
+          daEquipe: false,
+        ),
+        isFalse,
+      );
+      expect(
+        mostraCartaoNoPerfil(
+          clienteDaLoja: false,
+          agoraNao: false,
+          daEquipe: false,
+        ),
+        isTrue,
+      );
+      expect(
+        mostraCartaoNoPerfil(
+          clienteDaLoja: false,
+          agoraNao: true,
+          daEquipe: false,
+        ),
+        isFalse,
+      );
+      expect(
+        mostraCartaoNoPerfil(
+          clienteDaLoja: false,
+          agoraNao: false,
+          daEquipe: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('o login só cadastra quando sabe que não é equipe nem superadmin', () {
+      expect(
+        cadastraNoLogin(
+          daEquipe: false,
+          superadmin: false,
+          clienteDaLoja: false,
+        ),
+        isTrue,
+      );
+      expect(
+        cadastraNoLogin(
+          daEquipe: null,
+          superadmin: false,
+          clienteDaLoja: false,
+        ),
+        isFalse,
+        reason: 'não deu para ler a equipe',
+      );
+      expect(
+        cadastraNoLogin(
+          daEquipe: false,
+          superadmin: null,
+          clienteDaLoja: false,
+        ),
+        isFalse,
+      );
+      expect(
+        cadastraNoLogin(
+          daEquipe: false,
+          superadmin: true,
+          clienteDaLoja: false,
+        ),
+        isFalse,
+        reason: 'superadmin não vira cliente sozinho',
+      );
+      expect(
+        cadastraNoLogin(
+          daEquipe: true,
+          superadmin: false,
+          clienteDaLoja: false,
+        ),
+        isFalse,
+      );
+      expect(
+        cadastraNoLogin(
+          daEquipe: false,
+          superadmin: false,
+          clienteDaLoja: true,
+        ),
+        isFalse,
+      );
+      expect(
+        cadastraNoLogin(
+          daEquipe: false,
+          superadmin: false,
+          clienteDaLoja: null,
+        ),
+        isTrue,
+        reason: 'cadastro não lido: entrar de novo só renova',
+      );
+    });
+  });
+
   group('equipe', () {
     test('só entra quem entrou na loja e confirmou o e-mail', () {
       expect(recusaParaEquipe(null), contains('tocar em "Entrar"'));
@@ -284,28 +430,49 @@ void main() {
   });
 
   group('excluir a conta', () {
-    test('apaga o cadastro em todas as lojas da lista e na aberta', () async {
-      final banco = _BancoFalso();
-      final cadastro = CadastroNaLoja(banco);
-      await cadastro.entrar('ju', _ana);
-      await cadastro.entrar('aal', _ana);
-      banco.chamadas.clear();
-      await cadastro.apagarDeTodas(
-        'u1',
-        lojas: banco.perfis['u1']!['lojas'],
-        lojaAberta: 'outra',
-      );
-      expect(banco.chamadas, ['apagar:ju', 'apagar:aal', 'apagar:outra']);
-      expect(banco.cadastros, isEmpty);
+    test(
+      'apaga em todas as lojas, depois a equipe, o perfil e a conta',
+      () async {
+        final p = _PassosFalsos()..lojas = ['ju', 'aal'];
+        final r = await excluirConta(p, lojaAberta: 'outra');
+        expect(r, ResultadoDaExclusao.excluida);
+        expect(p.chamadas, [
+          'dono?',
+          'lojas',
+          'cadastro:ju',
+          'cadastro:aal',
+          'cadastro:outra',
+          'equipe',
+          'perfil',
+          'conta',
+        ]);
+      },
+    );
+
+    test('dono de OUTRA loja não exclui e nada é apagado', () async {
+      final p = _PassosFalsos()..dono = true;
+      final r = await excluirConta(p, lojaAberta: 'ju');
+      expect(r, ResultadoDaExclusao.donoDeLoja);
+      expect(p.chamadas, ['dono?']);
+      expect(falhaDonoNaoExclui, contains('Encerrar loja'));
     });
 
-    test('uma loja falhou: para e relança (o perfil fica)', () async {
-      final banco = _BancoFalso()..falhas['apagar:ju'] = StateError('x');
-      await expectLater(
-        CadastroNaLoja(banco).apagarDeTodas('u1', lojas: ['ju', 'aal']),
-        throwsStateError,
-      );
-      expect(banco.chamadas, ['apagar:ju']);
+    test('sem rede para conferir o dono: não exclui', () async {
+      final p = _PassosFalsos()..falhaEm = 'dono?';
+      final r = await excluirConta(p, lojaAberta: 'ju');
+      expect(r, ResultadoDaExclusao.falhou);
+      expect(p.chamadas, ['dono?']);
+    });
+
+    test('uma loja falhou: a equipe, o perfil e a conta ficam', () async {
+      final p =
+          _PassosFalsos()
+            ..lojas = ['ju', 'aal']
+            ..falhaEm = 'cadastro:ju';
+      final r = await excluirConta(p);
+      expect(r, ResultadoDaExclusao.falhou);
+      expect(p.chamadas, ['dono?', 'lojas', 'cadastro:ju']);
+      expect(falhaAoExcluir, isNot(contains('nada')));
     });
 
     test('lista estranha ou vazia não derruba', () {

@@ -122,8 +122,8 @@ class _TeamScreenState extends State<TeamScreen> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'A pessoa precisa primeiro criar uma conta na loja '
-                        'com este e-mail.',
+                        'A pessoa precisa antes entrar nesta loja com este '
+                        'e-mail e confirmar o e-mail.',
                         style: TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                       TextField(

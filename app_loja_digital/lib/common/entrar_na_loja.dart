@@ -21,7 +21,8 @@ Future<bool> garantirClienteDaLoja(BuildContext context) async {
     Navigator.of(context).pushNamed('/login');
     return false;
   }
-  if (userManager.clienteDaLoja == true) return true;
+  // Leitura que falhou (`null`) também pergunta: entrar de novo só renova.
+  if (!precisaPerguntar(userManager.clienteDaLoja)) return true;
   final entrou = await showDialog<bool>(
     context: context,
     builder:

@@ -165,9 +165,14 @@ class UserManager extends ChangeNotifier {
         // dela. A equipe da loja entra sem virar cliente (para comprar, toca
         // em "Entrar" como qualquer um). Se não der (sem rede, loja fora do
         // ar), a conta entra igual e a pergunta aparece no carrinho.
+        // Na dúvida (leitura que falhou), não cadastra: a pergunta aparece
+        // depois. O superadmin também não vira cliente sozinho.
         if (loaded != null &&
-            _clienteDaLoja != true &&
-            !await _daEquipeDaLoja(result.user!.uid)) {
+            cadastraNoLogin(
+              daEquipe: await _daEquipeDaLoja(result.user!.uid),
+              superadmin: await _superadmin(result.user!.uid),
+              clienteDaLoja: _clienteDaLoja,
+            )) {
           final erro = await entrarNaLoja();
           if (erro != null) {
             debugPrint('Cadastro na loja ficou para depois: $erro');
@@ -358,7 +363,10 @@ class UserManager extends ChangeNotifier {
           .lerCadastro(Tenant.storeId, u.uid)
           .timeout(_cadastro.prazo);
     } catch (e) {
+      // Não deu para saber: fica null. O carrinho e os favoritos ainda
+      // perguntam "Entrar"; o Perfil não mostra o cartão.
       debugPrint('Cadastro na loja não lido: $e');
+      return;
     }
     if (vez != _vezDoCadastro) return;
     _clienteDaLoja = dados != null;
@@ -402,10 +410,7 @@ class UserManager extends ChangeNotifier {
     final fb.User? current = _firebaseUser;
     if (current == null || current.email == null) return;
     if (masterEnabled) {
-      onFail(
-        'Donos da loja não excluem a conta por aqui. Use '
-        '"Encerrar loja" — a plataforma cuida do encerramento.',
-      );
+      onFail(falhaDonoNaoExclui);
       return;
     }
     try {
@@ -415,26 +420,21 @@ class UserManager extends ChangeNotifier {
           password: password,
         ),
       );
-      if (_staff != null) await _staff!.ref.delete();
-      final userRef = firestore.collection('users').doc(current.uid);
-      // Primeiro o cadastro em cada loja: a lista mora no perfil, que só sai
-      // depois. Se uma loja falhar, para aqui e a lista fica para tentar de
-      // novo.
-      final perfil = (await userRef.get()).data();
-      await _cadastro.apagarDeTodas(
-        current.uid,
-        lojas: perfil?['lojas'],
+      // Com o login único, o dono de OUTRA loja também chega aqui como
+      // cliente: excluir deixaria aquela loja sem dono. A ordem e as travas
+      // estão em excluirConta (models/cadastro_na_loja.dart).
+      final r = await excluirConta(
+        PassosDaExclusaoFirestore(conta: current, staffRef: _staff?.ref),
         lojaAberta: Tenant.storeId,
       );
-      // `cart` e `favorites` em users/ são do modelo antigo (antes da L31).
-      for (final sub in ['cart', 'addresses', 'cards', 'favorites']) {
-        final snap = await userRef.collection(sub).get();
-        for (final doc in snap.docs) {
-          await doc.reference.delete();
-        }
+      if (r == ResultadoDaExclusao.donoDeLoja) {
+        onFail(falhaDonoNaoExclui);
+        return;
       }
-      await userRef.delete();
-      await current.delete();
+      if (r == ResultadoDaExclusao.falhou) {
+        onFail(falhaAoExcluir);
+        return;
+      }
       user = null;
       _firebaseUser = null;
       _esquecerCadastro();
@@ -448,12 +448,14 @@ class UserManager extends ChangeNotifier {
         onFail(e.message ?? e.code);
       }
     } catch (e) {
-      onFail(e.toString());
+      debugPrint('Exclusão da conta falhou: $e');
+      onFail(falhaAoExcluir);
     }
   }
 
   /// Dono (`masters`) ou funcionário (`staff/{uid}`) da loja aberta.
-  Future<bool> _daEquipeDaLoja(String uid) async {
+  /// `null` quando não deu para ler (aí o login não cadastra).
+  Future<bool?> _daEquipeDaLoja(String uid) async {
     try {
       final loja = await Tenant.storeRef.get();
       final masters = (loja.data()?['masters'] as List<dynamic>?) ?? const [];
@@ -461,7 +463,18 @@ class UserManager extends ChangeNotifier {
       return (await Tenant.col('staff').doc(uid).get()).exists;
     } catch (e) {
       debugPrint('Erro ao conferir a equipe da loja: $e');
-      return false;
+      return null;
+    }
+  }
+
+  /// Superadmin da plataforma? `null` quando não deu para ler.
+  Future<bool?> _superadmin(String uid) async {
+    try {
+      final doc = await firestore.doc('platform/superadmins/items/$uid').get();
+      return doc.exists;
+    } catch (e) {
+      debugPrint('Erro ao conferir o superadmin: $e');
+      return null;
     }
   }
 

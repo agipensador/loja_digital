@@ -111,7 +111,7 @@ terceiros.
 
 4. Armazenamento
 Os dados são armazenados em infraestrutura do Firebase (Google Cloud) com
-controles de acesso restritos à loja onde você possui conta.
+controles de acesso: cada loja vê apenas os dados de quem entrou nela.
 $trechoLoginUnico
 
 5. Seus direitos (LGPD)

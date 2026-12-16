@@ -234,19 +234,6 @@ class CadastroNaLoja {
       ),
     );
   }
-
-  /// Exclusão da conta: apaga o cadastro (com carrinho e favoritos) em cada
-  /// loja de `users/{uid}.lojas` e na [lojaAberta]. Falhou uma, para tudo e
-  /// relança: o perfil com a lista fica, e dá para tentar de novo.
-  Future<void> apagarDeTodas(
-    String uid, {
-    required Object? lojas,
-    String? lojaAberta,
-  }) async {
-    for (final loja in lojasParaApagar(lojas, lojaAberta)) {
-      await _aTempo(banco.apagarCadastro(loja, uid));
-    }
-  }
 }
 
 /// As lojas de `users/{uid}.lojas` (lidas como vierem) mais a aberta, sem
@@ -286,4 +273,87 @@ class ContaDaVez {
   }
 
   bool valeAinda(int vez) => vez == _vez;
+}
+
+// ---------------------------------------------------------------------------
+// Decisões da tela (revisão da L31): `null` quer dizer "não deu para saber".
+// ---------------------------------------------------------------------------
+
+/// Carrinho e favoritos perguntam "Entrar" sempre que não se sabe ao certo
+/// que a pessoa já é cliente (inclusive quando a leitura falhou: `null`).
+bool precisaPerguntar(bool? clienteDaLoja) => clienteDaLoja != true;
+
+/// O cartão do Perfil só aparece quando se SABE que a pessoa não entrou
+/// (leitura que falhou não mostra), ela não adiou e não é da equipe.
+bool mostraCartaoNoPerfil({
+  required bool? clienteDaLoja,
+  required bool agoraNao,
+  required bool daEquipe,
+}) => clienteDaLoja == false && !agoraNao && !daEquipe;
+
+/// O login pela tela da loja cadastra só quando se SABE que a pessoa não é
+/// da equipe nem superadmin e ainda não é cliente. Na dúvida (`null`, falha
+/// de leitura), não cadastra: a pergunta aparece depois, no carrinho.
+bool cadastraNoLogin({
+  required bool? daEquipe,
+  required bool? superadmin,
+  required bool? clienteDaLoja,
+}) => daEquipe == false && superadmin == false && clienteDaLoja != true;
+
+// ---------------------------------------------------------------------------
+// Exclusão da conta (revisão da L31).
+// ---------------------------------------------------------------------------
+
+const String falhaDonoNaoExclui =
+    'Donos da loja não excluem a conta por aqui. Use '
+    '"Encerrar loja" — a plataforma cuida do encerramento.';
+
+/// Parte pode já ter sido apagada: a frase não promete que nada se perdeu.
+const String falhaAoExcluir =
+    'Não deu para excluir a conta agora. Confira a internet e tente de novo.';
+
+/// O que a exclusão precisa fazer, na ordem em que [excluirConta] chama.
+abstract class PassosDaExclusao {
+  /// A conta está em `masters` de alguma loja? Falha de rede lança.
+  Future<bool> donoDeAlgumaLoja();
+
+  /// `users/{uid}.lojas`, como estiver gravado.
+  Future<Object?> lerLojas();
+
+  /// Cadastro, carrinho e favoritos na [loja].
+  Future<void> apagarCadastro(String loja);
+
+  /// Sai da equipe da loja aberta (se for funcionário).
+  Future<void> sairDaEquipe();
+
+  /// `users/{uid}` e as subcoleções.
+  Future<void> apagarPerfil();
+
+  /// A conta no Auth (por último).
+  Future<void> apagarConta();
+}
+
+enum ResultadoDaExclusao { excluida, donoDeLoja, falhou }
+
+/// Dono de qualquer loja não se exclui (a loja ficaria sem dono); se não deu
+/// para conferir, não exclui. Depois: cadastros em todas as lojas, equipe,
+/// perfil (que guarda a lista, para tentar de novo) e a conta. Um passo que
+/// falha para tudo.
+Future<ResultadoDaExclusao> excluirConta(
+  PassosDaExclusao passos, {
+  String? lojaAberta,
+}) async {
+  try {
+    if (await passos.donoDeAlgumaLoja()) return ResultadoDaExclusao.donoDeLoja;
+    final lojas = lojasParaApagar(await passos.lerLojas(), lojaAberta);
+    for (final loja in lojas) {
+      await passos.apagarCadastro(loja);
+    }
+    await passos.sairDaEquipe();
+    await passos.apagarPerfil();
+    await passos.apagarConta();
+    return ResultadoDaExclusao.excluida;
+  } catch (_) {
+    return ResultadoDaExclusao.falhou;
+  }
 }

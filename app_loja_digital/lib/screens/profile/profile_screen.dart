@@ -121,9 +121,11 @@ class ProfileScreen extends StatelessWidget {
               // L31: logado, mas ainda não entrou nesta loja como cliente.
               // A equipe não vê o convite aqui (entra sem virar cliente); para
               // comprar, a pergunta aparece no carrinho como para todos.
-              if (userManager.clienteDaLoja == false &&
-                  !userManager.agoraNao &&
-                  !userManager.adminEnabled)
+              if (mostraCartaoNoPerfil(
+                clienteDaLoja: userManager.clienteDaLoja,
+                agoraNao: userManager.agoraNao,
+                daEquipe: userManager.adminEnabled,
+              ))
                 CartaoEntrarNaLoja(
                   loja: nomeDaLojaAberta(context),
                   nome: nomeParaPergunta(user.name, user.email),
