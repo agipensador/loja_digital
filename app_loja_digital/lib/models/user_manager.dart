@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/models/cadastro_na_loja.dart';
+import 'package:app_loja_digital/models/entrar_com_google.dart';
 import 'package:app_loja_digital/models/plan.dart';
+import 'package:app_loja_digital/services/autenticacao_google.dart';
 import 'package:app_loja_digital/services/banco_do_cadastro.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/models/store.dart';
@@ -32,6 +34,13 @@ class UserManager extends ChangeNotifier {
   fb.User? get firebaseUser => _firebaseUser;
 
   final CadastroNaLoja _cadastro = CadastroNaLoja(BancoDoCadastroFirestore());
+
+  /// L32: o Google pela janela do navegador (só no site).
+  final AutenticacaoGoogle google = AutenticacaoGoogleFirebase();
+  final PerfilDaConta _perfil = PerfilDaContaFirestore();
+
+  /// Mostra o "Entrar com Google" (só no site).
+  bool get googleDisponivel => google.disponivel;
 
   /// A conta logada é cliente da loja aberta (`customers/{uid}`)? `null`
   /// enquanto não se sabe. Só o toque em "Entrar" cadastra (L31).
@@ -143,49 +152,120 @@ class UserManager extends ChangeNotifier {
         email: user.email,
         password: user.password,
       );
-
-      // Carrega o perfil salvo (não sobrescreve o nome com o form de login).
-      final loaded = await _loadCurrentUser(firebaseUser: result.user);
-
-      // Conta bloqueada pelo painel da plataforma.
-      final blocked =
-          result.user != null &&
-          (await firestore.doc('users/${result.user!.uid}').get())
-                  .data()?['blocked'] ==
-              true;
-      if (blocked) {
-        await auth.signOut();
-        this.user = null;
-        _firebaseUser = null;
-        _esquecerCadastro();
-        _listenToStaff(null);
-        onFail(falhaContaBloqueada);
-      } else {
-        // L31: entrar pela tela da loja é o toque em "Entrar": vira cliente
-        // dela. A equipe da loja entra sem virar cliente (para comprar, toca
-        // em "Entrar" como qualquer um). Se não der (sem rede, loja fora do
-        // ar), a conta entra igual e a pergunta aparece no carrinho.
-        // Na dúvida (leitura que falhou), não cadastra: a pergunta aparece
-        // depois. O superadmin também não vira cliente sozinho.
-        if (loaded != null &&
-            cadastraNoLogin(
-              daEquipe: await _daEquipeDaLoja(result.user!.uid),
-              superadmin: await _superadmin(result.user!.uid),
-              clienteDaLoja: _clienteDaLoja,
-            )) {
-          final erro = await entrarNaLoja();
-          if (erro != null) {
-            debugPrint('Cadastro na loja ficou para depois: $erro');
-          }
-        }
-        onSuccess(result.user?.uid);
-      }
+      await _depoisDoLogin(result.user, onFail: onFail, onSuccess: onSuccess);
     } on fb.FirebaseAuthException catch (e) {
       onFail(e.message ?? e.code);
     } catch (e) {
       onFail(e.toString());
     }
     loading = false;
+  }
+
+  /// O que vale para todo login (e-mail e senha ou Google): carrega o perfil,
+  /// barra a conta bloqueada e cadastra na loja aberta pela política da L31.
+  Future<void> _depoisDoLogin(
+    fb.User? conta, {
+    required Function(String) onFail,
+    required Function(String?) onSuccess,
+  }) async {
+    // Carrega o perfil salvo (não sobrescreve o nome com o form de login).
+    final loaded = await _loadCurrentUser(firebaseUser: conta);
+
+    // Conta bloqueada pelo painel da plataforma.
+    final blocked =
+        conta != null &&
+        (await firestore.doc('users/${conta.uid}').get()).data()?['blocked'] ==
+            true;
+    if (blocked) {
+      await auth.signOut();
+      user = null;
+      _firebaseUser = null;
+      _esquecerCadastro();
+      _listenToStaff(null);
+      onFail(falhaContaBloqueada);
+      return;
+    }
+    // L31: entrar pela tela da loja é o toque em "Entrar": vira cliente
+    // dela. A equipe da loja entra sem virar cliente (para comprar, toca
+    // em "Entrar" como qualquer um). Se não der (sem rede, loja fora do
+    // ar), a conta entra igual e a pergunta aparece no carrinho.
+    // Na dúvida (leitura que falhou), não cadastra: a pergunta aparece
+    // depois. O superadmin também não vira cliente sozinho.
+    if (loaded != null &&
+        cadastraNoLogin(
+          daEquipe: await _daEquipeDaLoja(conta!.uid),
+          superadmin: await _superadmin(conta.uid),
+          clienteDaLoja: _clienteDaLoja,
+        )) {
+      final erro = await entrarNaLoja();
+      if (erro != null) {
+        debugPrint('Cadastro na loja ficou para depois: $erro');
+      }
+    }
+    onSuccess(conta?.uid);
+  }
+
+  /// L32: "Entrar com Google" (só no site). [pedirAceite] mostra o aceite
+  /// dos Termos quando a conta ainda não tem perfil com ele; nada vai ao
+  /// Firestore antes do "sim". Janela fechada e aceite recusado voltam
+  /// calados (sem [onFail] nem [onSuccess]).
+  Future<void> signInWithGoogle({
+    required Future<bool> Function() pedirAceite,
+    required Function(String) onFail,
+    required Function(String?) onSuccess,
+  }) async {
+    if (_loading) return;
+    // `loading` avisa a tela na hora (trava os botões); a janela abre logo
+    // em seguida, sem nada assíncrono no meio.
+    loading = true;
+    try {
+      final d = await entrarComGoogle(
+        auth: google,
+        perfil: _perfil,
+        pedirAceite: pedirAceite,
+      );
+      if (d.resultado != ResultadoDoGoogle.entrou) {
+        // A sessão pode ter saído (recusa, falha depois da janela).
+        if (auth.currentUser?.uid != _firebaseUser?.uid) _esquecerConta();
+        if (d.resultado == ResultadoDoGoogle.falhou) {
+          onFail(d.frase ?? googleErro);
+        }
+      } else {
+        var falhou = false;
+        String? uid;
+        await _depoisDoLogin(
+          auth.currentUser,
+          onFail: (f) {
+            falhou = true;
+            onFail(f);
+          },
+          onSuccess: (u) => uid = u,
+        );
+        if (!falhou) {
+          if (user == null) {
+            // O perfil não foi lido agora: não fica logado pela metade.
+            await auth.signOut();
+            _esquecerConta();
+            onFail(googleSemRede);
+          } else {
+            onSuccess(uid);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Entrar com Google falhou: $e');
+      if (auth.currentUser?.uid != _firebaseUser?.uid) _esquecerConta();
+      onFail(googleErro);
+    }
+    loading = false;
+  }
+
+  void _esquecerConta() {
+    user = null;
+    _firebaseUser = null;
+    _esquecerCadastro();
+    _listenToStaff(null);
+    notifyListeners();
   }
 
   Future<void> signUp({
@@ -243,6 +323,10 @@ class UserManager extends ChangeNotifier {
   }
 
   bool get emailVerified => _firebaseUser?.emailVerified ?? false;
+
+  /// L32: quem só tem Google confirma a exclusão com o Google, não a senha.
+  JeitoDeConfirmar get confirmaExclusaoCom =>
+      jeitoDeConfirmarExclusao(provedoresDe(_firebaseUser));
 
   /// A sessão do Firebase mudou fora do login da loja ("Criar minha loja",
   /// L8): esquece a conta anterior e carrega a que está no aparelho, sem
@@ -402,8 +486,11 @@ class UserManager extends ChangeNotifier {
   /// (`users/{uid}` + subcoleções) e por último a conta no Auth. Pedidos NÃO
   /// são apagados — são histórico da loja. Dono/sócio não se exclui: pede o
   /// encerramento da loja à plataforma (ver TenantManager.requestStoreClosure).
+  ///
+  /// L32: quem só entra com Google confirma com a janela do Google (a mesma
+  /// conta); fechar a janela cancela calado e não apaga nada.
   Future<void> deleteAccount({
-    required String password,
+    String password = '',
     required Function() onSuccess,
     required Function(String) onFail,
   }) async {
@@ -411,6 +498,28 @@ class UserManager extends ChangeNotifier {
     if (current == null || current.email == null) return;
     if (masterEnabled) {
       onFail(falhaDonoNaoExclui);
+      return;
+    }
+    if (jeitoDeConfirmarExclusao(provedoresDe(current)) ==
+        JeitoDeConfirmar.google) {
+      final d = await excluirComGoogle(
+        auth: google,
+        passos: PassosDaExclusaoFirestore(
+          conta: current,
+          staffRef: _staff?.ref,
+        ),
+        lojaAberta: Tenant.storeId,
+      );
+      switch (d.resultado) {
+        case ResultadoDaExclusaoComGoogle.cancelada:
+          return;
+        case ResultadoDaExclusaoComGoogle.excluida:
+          _esquecerConta();
+          onSuccess();
+        case ResultadoDaExclusaoComGoogle.donoDeLoja:
+        case ResultadoDaExclusaoComGoogle.falhou:
+          onFail(d.frase ?? falhaAoExcluir);
+      }
       return;
     }
     try {
@@ -486,6 +595,21 @@ class UserManager extends ChangeNotifier {
     final fb.User? currentUser = firebaseUser ?? auth.currentUser;
     if (currentUser == null) return null;
 
+    // L32: conta só Google sem o aceite (página recarregada no meio dele)
+    // sai antes de qualquer gravação (assumir loja, visita, cadastro). Se não
+    // deu para ler o perfil, não carrega agora, mas também não sai.
+    final situacao = await conferirSessao(
+      uid: currentUser.uid,
+      provedores: provedoresDe(currentUser),
+      perfil: _perfil,
+    );
+    if (auth.currentUser?.uid != currentUser.uid) return null;
+    if (situacao == SituacaoDaSessao.sair) {
+      await auth.signOut();
+      return null;
+    }
+    if (situacao == SituacaoDaSessao.naoSei) return null;
+
     final DocumentSnapshot<Map<String, dynamic>> docUser =
         await firestore.collection('users').doc(currentUser.uid).get();
     // Trocou de conta enquanto lia: a resposta é da anterior.
@@ -512,14 +636,17 @@ class UserManager extends ChangeNotifier {
       final data = snap.data();
       final pending = (data?['pendingOwnerEmail'] ?? '') as String;
       final masters = (data?['masters'] as List<dynamic>?) ?? const [];
-      if (pending.isEmpty ||
-          masters.isNotEmpty ||
-          pending != (current.email ?? '').toLowerCase()) {
+      // Só com o e-mail confirmado: sem isso, qualquer pessoa poderia criar
+      // uma conta com o e-mail do dono e assumir a loja. O Google já traz o
+      // e-mail confirmado (L32): assume no primeiro login.
+      if (!assumeALojaPendente(
+        pendente: pending,
+        donos: masters,
+        email: current.email,
+        emailVerificado: current.emailVerified,
+      )) {
         return;
       }
-      // Só com o e-mail confirmado: sem isso, qualquer pessoa poderia criar
-      // uma conta com o e-mail do dono e assumir a loja.
-      if (!current.emailVerified) return;
       await Tenant.storeRef.update({
         'masters': [current.uid],
         'ownerUid': current.uid,

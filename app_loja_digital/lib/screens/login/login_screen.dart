@@ -1,3 +1,5 @@
+import 'package:app_loja_digital/common/botao_google.dart';
+import 'package:app_loja_digital/common/entrar_com_google_na_tela.dart';
 import 'package:app_loja_digital/models/user.dart' as app;
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:flutter/foundation.dart';
@@ -29,25 +31,29 @@ class LoginScreen extends StatelessWidget {
   final GlobalKey<FormState> formKey = GlobalKey<FormState>();
 
   // Só em debug: em release a conta "Admin" viraria dona de qualquer loja nova.
-  static const List<_TestAccount> _testAccounts = !kDebugMode ? [] : [
-    _TestAccount(
-      label: 'Admin (gerencia a loja)',
-      name: 'Admin',
-      email: 'admin@lojadigital.com',
-      password: '123456',
-      admin: true,
-    ),
-    _TestAccount(
-      label: 'Cliente (compra)',
-      name: 'Cliente Teste',
-      email: 'cliente@lojadigital.com',
-      password: '123456',
-    ),
-  ];
+  static const List<_TestAccount> _testAccounts =
+      !kDebugMode
+          ? []
+          : [
+            _TestAccount(
+              label: 'Admin (gerencia a loja)',
+              name: 'Admin',
+              email: 'admin@lojadigital.com',
+              password: '123456',
+              admin: true,
+            ),
+            _TestAccount(
+              label: 'Cliente (compra)',
+              name: 'Cliente Teste',
+              email: 'cliente@lojadigital.com',
+              password: '123456',
+            ),
+          ];
 
   bool emailValid(String email) {
-    final RegExp regex =
-        RegExp(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$");
+    final RegExp regex = RegExp(
+      r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$",
+    );
     return regex.hasMatch(email);
   }
 
@@ -64,7 +70,7 @@ class LoginScreen extends StatelessWidget {
             },
             style: TextButton.styleFrom(foregroundColor: Colors.white),
             child: const Text('CRIAR CONTA', style: TextStyle(fontSize: 14)),
-          )
+          ),
         ],
       ),
       body: Center(
@@ -79,39 +85,45 @@ class LoginScreen extends StatelessWidget {
                   shrinkWrap: true,
                   children: <Widget>[
                     if (_testAccounts.isNotEmpty)
-                    Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).primaryColor.withAlpha(20),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                            color:
-                                Theme.of(context).primaryColor.withAlpha(80)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          const Text('Contas para teste',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 6),
-                          for (final account in _testAccounts)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 2),
-                              child: Text(
-                                '${account.admin ? "Admin" : "Cliente"}: '
-                                '${account.email}  ·  senha: ${account.password}',
-                                style: const TextStyle(fontSize: 12),
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).primaryColor.withAlpha(20),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Theme.of(context).primaryColor.withAlpha(80),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            const Text(
+                              'Contas para teste',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 6),
+                            for (final account in _testAccounts)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 2),
+                                child: Text(
+                                  '${account.admin ? "Admin" : "Cliente"}: '
+                                  '${account.email}  ·  senha: ${account.password}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Toque num cartão abaixo para entrar.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.black54,
                               ),
                             ),
-                          const SizedBox(height: 4),
-                          const Text('Toque num cartão abaixo para entrar.',
-                              style: TextStyle(
-                                  fontSize: 11, color: Colors.black54)),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                     TextFormField(
                       controller: emailController,
                       enabled: !userManager.loading,
@@ -142,9 +154,10 @@ class LoginScreen extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: userManager.loading
-                            ? null
-                            : () => _showForgotPasswordDialog(context),
+                        onPressed:
+                            userManager.loading
+                                ? null
+                                : () => _showForgotPasswordDialog(context),
                         child: const Text('Esqueci minha senha'),
                       ),
                     ),
@@ -153,29 +166,44 @@ class LoginScreen extends StatelessWidget {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Theme.of(context).primaryColor,
-                          disabledBackgroundColor:
-                              Theme.of(context).primaryColor.withAlpha(100),
+                          disabledBackgroundColor: Theme.of(
+                            context,
+                          ).primaryColor.withAlpha(100),
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        onPressed: userManager.loading
-                            ? null
-                            : () {
-                                if (formKey.currentState!.validate()) {
-                                  _signIn(context);
-                                }
-                              },
-                        child: userManager.loading
-                            ? const CircularProgressIndicator(
-                                valueColor:
-                                    AlwaysStoppedAnimation(Colors.white),
-                              )
-                            : const Text('Entrar',
-                                style: TextStyle(fontSize: 18)),
+                        onPressed:
+                            userManager.loading
+                                ? null
+                                : () {
+                                  if (formKey.currentState!.validate()) {
+                                    _signIn(context);
+                                  }
+                                },
+                        child:
+                            userManager.loading
+                                ? const CircularProgressIndicator(
+                                  valueColor: AlwaysStoppedAnimation(
+                                    Colors.white,
+                                  ),
+                                )
+                                : const Text(
+                                  'Entrar',
+                                  style: TextStyle(fontSize: 18),
+                                ),
                       ),
                     ),
+                    // L32: só no site.
+                    if (userManager.googleDisponivel) ...[
+                      const SizedBox(height: 16),
+                      BotaoEntrarComGoogle(
+                        visivel: true,
+                        ocupado: userManager.loading,
+                        aoTocar: () => entrarComGoogleNaTela(context),
+                      ),
+                    ],
                     if (_testAccounts.isNotEmpty) ...[
                       const SizedBox(height: 24),
                       const Divider(),
@@ -218,8 +246,9 @@ class LoginScreen extends StatelessWidget {
   }
 
   Future<void> _showForgotPasswordDialog(BuildContext context) async {
-    final TextEditingController resetEmailController =
-        TextEditingController(text: emailController.text);
+    final TextEditingController resetEmailController = TextEditingController(
+      text: emailController.text,
+    );
     final GlobalKey<FormState> resetFormKey = GlobalKey<FormState>();
 
     return showDialog<void>(
@@ -254,29 +283,30 @@ class LoginScreen extends StatelessWidget {
                 if (!resetFormKey.currentState!.validate()) return;
                 Navigator.of(dialogContext).pop();
                 dialogContext.read<UserManager>().sendPasswordReset(
-                      resetEmailController.text,
-                      onSuccess: () {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'Enviamos um e-mail com instruções para '
-                                  'redefinir sua senha.'),
-                            ),
-                          );
-                        }
-                      },
-                      onFail: (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Não foi possível enviar: $e'),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
-                        }
-                      },
-                    );
+                  resetEmailController.text,
+                  onSuccess: () {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Enviamos um e-mail com instruções para '
+                            'redefinir sua senha.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  onFail: (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Não foi possível enviar: $e'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
+                  },
+                );
               },
               child: const Text('Enviar'),
             ),
@@ -288,31 +318,33 @@ class LoginScreen extends StatelessWidget {
 
   Future<void> _signIn(BuildContext context) {
     return context.read<UserManager>().signIn(
-          app.User(
-            name: '',
-            email: emailController.text,
-            password: passController.text,
-            confirmPassword: '',
-            id: '',
+      app.User(
+        name: '',
+        email: emailController.text,
+        password: passController.text,
+        confirmPassword: '',
+        id: '',
+      ),
+      onFail: (e) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Falha ao entrar: $e'),
+            backgroundColor: Colors.red,
           ),
-          onFail: (e) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Falha ao entrar: $e'),
-                backgroundColor: Colors.red,
-              ),
-            );
-          },
-          onSuccess: (_) {
-            Navigator.of(context).pop();
-          },
         );
+      },
+      onSuccess: (_) {
+        Navigator.of(context).pop();
+      },
+    );
   }
 
   /// Entra com a conta de teste; se ela ainda não existir, cria na hora.
   /// A conta admin é promovida a administrador automaticamente.
   Future<void> _useTestAccount(
-      BuildContext context, _TestAccount account) async {
+    BuildContext context,
+    _TestAccount account,
+  ) async {
     emailController.text = account.email;
     passController.text = account.password;
 
@@ -343,10 +375,7 @@ class LoginScreen extends StatelessWidget {
         onFail: (e) {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Falha: $e'),
-                backgroundColor: Colors.red,
-              ),
+              SnackBar(content: Text('Falha: $e'), backgroundColor: Colors.red),
             );
           }
         },
