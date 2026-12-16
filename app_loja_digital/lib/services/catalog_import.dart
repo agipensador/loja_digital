@@ -497,24 +497,59 @@ class CatalogImport {
   }
 
   static CatalogImportResult parse(String text, {Map<String, int>? mapping}) {
-    // Separador contado nas 10 primeiras linhas, não só na 1ª: ela pode ser
-    // um título sem nenhum. O "1,00" do preço brasileiro também conta
-    // vírgula, mas o cabeçalho desempata a favor do ";".
-    var semicolons = 0, commas = 0;
-    for (final l in text.split('\n').take(10)) {
-      semicolons += ';'.allMatches(l).length;
-      commas += ','.allMatches(l).length;
-    }
-    final delimiter = semicolons > commas ? ';' : ',';
     // Linhas vazias ficam, para o número da linha bater com o arquivo.
     return _parseRows(
       CsvDecoder(
-        fieldDelimiter: delimiter,
+        fieldDelimiter: _delimiter(text),
         skipEmptyLines: false,
       ).convert(text),
       null,
       mapping: mapping,
     );
+  }
+
+  /// Separador do CSV, olhando as 10 primeiras linhas (a 1ª pode ser um
+  /// título sem nenhum). Conta só fora das aspas e vence quem aparece a
+  /// mesma quantidade de vezes no maior número de linhas: no CSV do Excel em
+  /// português, a descrição com vírgula sem aspas e o "89,90" variam de linha
+  /// para linha, o ";" não. Empate fica com ";"; nenhum dos dois, ",".
+  static String _delimiter(String text) {
+    final semis = <int>[], commas = <int>[];
+    var semi = 0, comma = 0;
+    var inQuotes = false;
+    void endLine() {
+      semis.add(semi);
+      commas.add(comma);
+      semi = comma = 0;
+    }
+
+    for (var i = 0; i < text.length && semis.length < 10; i++) {
+      final c = text[i];
+      if (c == '"') {
+        inQuotes = !inQuotes;
+      } else if (!inQuotes) {
+        if (c == '\n') {
+          endLine();
+        } else if (c == ';') {
+          semi++;
+        } else if (c == ',') {
+          comma++;
+        }
+      }
+    }
+    if (semis.length < 10) endLine();
+
+    int score(List<int> counts) {
+      final freq = <int, int>{};
+      for (final n in counts) {
+        if (n > 0) freq[n] = (freq[n] ?? 0) + 1;
+      }
+      return freq.values.fold(0, math.max);
+    }
+
+    final s = score(semis), c = score(commas);
+    if (s == 0 && c == 0) return ',';
+    return c > s ? ',' : ';';
   }
 
   static bool _isEmptyRow(List<dynamic> row) =>
@@ -671,6 +706,10 @@ class CatalogImport {
               in (photos ?? const <int, List<ImportedPhoto>>{}).entries)
             if (!usedPhotoLines.contains(e.key)) ...e.value,
         ].length;
+    // Foto presa a um produto que ficou de fora (sem preço válido).
+    final droppedPhotos = byKey.values
+        .where((p) => p.name.isEmpty || p.variants.isEmpty)
+        .fold<int>(0, (a, p) => a + p.photos.length);
     return CatalogImportResult(
       products,
       format,
@@ -683,6 +722,11 @@ class CatalogImport {
           lostPhotos == 1
               ? '1 foto está fora das linhas de produto e ficou de fora.'
               : '$lostPhotos fotos estão fora das linhas de produto e '
+                  'ficaram de fora.',
+        if (droppedPhotos > 0)
+          droppedPhotos == 1
+              ? '1 foto é de produto ignorado e ficou de fora.'
+              : '$droppedPhotos fotos são de produtos ignorados e '
                   'ficaram de fora.',
       ],
       columns: columns,
@@ -835,20 +879,35 @@ class CatalogImport {
   }
 
   /// "89,90", "1.234,56", "R$ 10", "-5" ou número do JSON/Excel ("89.9").
-  /// `null` quando não há número.
+  /// `null` quando a célula inteira não é um valor: "#DIV/0!", "3x de 29,90"
+  /// ou "sob consulta" viram problema da linha, nunca R$ 0 nem outro número.
   static num? _price(String text) {
-    if (!RegExp(r'\d').hasMatch(text)) return null;
-    final negative = RegExp(r'^\s*(R\$\s*)?-').hasMatch(text);
-    final t = text.replaceAll(RegExp(r'[^\d,.]'), '');
-    final num value;
+    final clean = text.replaceAll(' ', ' ');
+    // Número do Excel em notação científica ("1.5E-2").
+    if (RegExp(r'^\s*-?\d+(\.\d+)?[eE][-+]?\d+\s*$').hasMatch(clean)) {
+      return num.parse(clean.trim());
+    }
+    final m = RegExp(
+      r'^\s*(-)?\s*(?:R\$)?\s*(-)?\s*(\d[\d.,]*)\s*$',
+      caseSensitive: false,
+    ).firstMatch(clean);
+    if (m == null) return null;
+    final negative = m.group(1) != null || m.group(2) != null;
+    final t = m.group(3)!;
+    final num? value;
     // "1.234" / "12.345.678": ponto de milhar (preço não tem 3 decimais).
     if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(t)) {
       value = num.parse(t.replaceAll('.', ''));
     } else if (RegExp(r'^\d+(\.\d+)?$').hasMatch(t)) {
       value = num.parse(t);
+    } else if (RegExp(r'^\d{1,3}(\.\d{3})*,\d+$|^\d+,\d+$').hasMatch(t)) {
+      // "89,90", "1.234,56".
+      value = num.parse(t.replaceAll('.', '').replaceAll(',', '.'));
     } else {
-      value = Br.parseMoney(t);
+      // "1,2,3", "12.", "1.2.3": não é um valor (antes virava R$ 0).
+      value = null;
     }
+    if (value == null) return null;
     return negative ? -value : value;
   }
 }

@@ -354,6 +354,67 @@ void main() {
       expect(r.products.map((p) => p.name), ['Agulha']);
       expect([for (final p in r.problems) p.line], [3]);
     });
+
+    test('foto de produto ignorado conta no aviso', () {
+      final r = CatalogImport.parseFile(
+        'ju.xlsx',
+        xlsxTeste([
+          AbaTeste(
+            'Produtos',
+            [
+              ['nome', 'preco'],
+              ['Agulha', 2.5],
+              ['Botão', '#DIV/0!'],
+            ],
+            fotos: [FotoTeste(3, pngTeste, 'png')],
+          ),
+        ]),
+      );
+      expect(r.products.single.name, 'Agulha');
+      expect(r.products.single.photos, isEmpty);
+      expect(
+        r.warnings,
+        contains('1 foto é de produto ignorado e ficou de fora.'),
+      );
+    });
+
+    test('preço só vale se a célula inteira for um valor', () {
+      const csv =
+          'nome;preco\n'
+          'A;3x de 29,90\n' // linha 2
+          'B;1,2,3\n' // linha 3
+          'C;sob consulta\n' // linha 4
+          'D;- R\$ 5,00\n' // linha 5: negativo
+          'E;R\$ 12,50\n'
+          'F;1.5E1\n'
+          'G;-1\n'; // linha 8: negativo
+      final r = CatalogImport.parseText(csv);
+      expect(r.products.map((p) => p.name), ['E', 'F']);
+      expect(r.products[0].variants['']!.price, 12.5);
+      expect(r.products[1].variants['']!.price, 15);
+      expect([for (final p in r.problems) p.line], [2, 3, 4, 5, 8]);
+      expect(r.problems.first.reason, contains('não é um valor'));
+    });
+
+    test('CSV com "," e ";" dentro das aspas continua lido com ","', () {
+      const csv =
+          'nome,descricao,preco\n'
+          'Anel,"prata; banhado; com zircônia",89.90\n'
+          'Colar,"aço; pingente",59.90\n';
+      final r = CatalogImport.parseText(csv);
+      expect(r.products.map((p) => p.name), ['Anel', 'Colar']);
+      expect(r.products.first.description, 'prata; banhado; com zircônia');
+    });
+
+    test('CSV com ";" e aspas com quebra de linha', () {
+      const csv =
+          'nome;descricao;preco\n'
+          'Anel;"linha 1, a\nlinha 2, b, c";89,90\n'
+          'Colar;"x, y";59,90\n';
+      final r = CatalogImport.parseText(csv);
+      expect(r.products.map((p) => p.name), ['Anel', 'Colar']);
+      expect(r.products.last.variants['']!.price, 59.9);
+    });
   });
 
   group('Palpite pelo conteúdo e mapa corrigido', () {
