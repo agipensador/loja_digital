@@ -59,6 +59,14 @@
   está (de fora não ganha 55). Motoboy com valor 0 é "a calcular" (tela e
   mensagem) e não soma no total. `/payment_methods` e `/add_card` vão para o
   início com o pagamento desligado.
+- **Revisão 2 (16/12):** loja sem Aparência salva mostra o próprio nome
+  (`stores/{id}.name`) no topo, no menu e na aba; "Loja Digital" só sem
+  nome nenhum, e vazio enquanto carrega (não pisca). A Aparência continua
+  mandando e só grava o nome se alguém o digitou (nunca "Loja Digital"; esse
+  valor gravado antes por engano não vale). Item que não entrou no carrinho
+  (criar a linha ou mudar a quantidade) volta na tela e mostra "Não deu para
+  pôr no carrinho. Confira a internet e tente de novo.", também já no
+  carrinho. "Enviar pedido pelo WhatsApp" preenchido com a cor da loja.
 
 ### Rodada 2026-12-15 — entrar com Google no site (tarefa L32, Opus)
 - **"Entrar com Google"** no login, no cadastro e em "Criar minha loja",

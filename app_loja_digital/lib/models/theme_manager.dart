@@ -2,16 +2,55 @@ import 'package:app_loja_digital/core/tenant.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+/// Nome mostrado no topo, no menu e na aba do navegador: o salvo na
+/// Aparência; sem ele, o da loja (`stores/{id}.name`); sem nenhum,
+/// [ThemeManager.nomePadrao]. Enquanto carrega, vazio (não pisca o nome
+/// errado). O padrão gravado por engano na Aparência não vale.
+String nomeDaVitrine({String? aparencia, String? loja, bool carregou = true}) {
+  final a = aparencia?.trim() ?? '';
+  if (a.isNotEmpty && a != ThemeManager.nomePadrao) return a;
+  final l = loja?.trim() ?? '';
+  if (l.isNotEmpty) return l;
+  return carregou ? ThemeManager.nomePadrao : '';
+}
+
+Future<Map<String, dynamic>?> _lerAparenciaDoBanco() async =>
+    (await Tenant.col('config').doc('appearance').get()).data();
+
+Future<String?> _lerNomeDaLojaDoBanco() async =>
+    (await Tenant.storeRef.get()).data()?['name'] as String?;
+
 /// Aparência personalizável da loja (nome + cores), salva em
 /// stores/{storeId}/config/appearance. O admin edita e o app inteiro se ajusta.
 class ThemeManager extends ChangeNotifier {
-  ThemeManager() {
+  ThemeManager({
+    Future<Map<String, dynamic>?> Function() lerAparencia =
+        _lerAparenciaDoBanco,
+    Future<String?> Function() lerNomeDaLoja = _lerNomeDaLojaDoBanco,
+  }) : _lerAparencia = lerAparencia,
+       _lerNomeDaLoja = lerNomeDaLoja {
     _load();
   }
 
-  // Valores padrão (a loja atual).
+  static const String nomePadrao = 'Loja Digital';
+
+  final Future<Map<String, dynamic>?> Function() _lerAparencia;
+  final Future<String?> Function() _lerNomeDaLoja;
+
+  /// Salvo na Aparência (ou digitado agora, na pré-visualização).
+  String? _nomeDaAparencia;
+
+  /// `stores/{id}.name`: o nome da loja recém-criada.
+  String? _nomeDaLoja;
+  bool _carregou = false;
+
+  String get storeName => nomeDaVitrine(
+    aparencia: _nomeDaAparencia,
+    loja: _nomeDaLoja,
+    carregou: _carregou,
+  );
+
   // Paleta padrão da loja (usada até o admin personalizar).
-  String storeName = 'Loja Digital';
   Color primary = const Color(0xFF047D8D);
   Color background = const Color(0xFFD9C7B3); // marrom clarinho
   Color menu = const Color(0xFF047D8D); // menu combina com a cor principal
@@ -23,21 +62,32 @@ class ThemeManager extends ChangeNotifier {
       Tenant.col('config').doc('appearance');
 
   Future<void> _load() async {
+    await Future.wait([_carregarAparencia(), _carregarNomeDaLoja()]);
+    _carregou = true;
+    notifyListeners();
+  }
+
+  Future<void> _carregarNomeDaLoja() async {
     try {
-      final doc = await _ref.get();
-      final data = doc.data();
+      _nomeDaLoja = await _lerNomeDaLoja();
+    } catch (e) {
+      debugPrint('Erro ao ler o nome da loja: $e');
+    }
+  }
+
+  Future<void> _carregarAparencia() async {
+    try {
+      final data = await _lerAparencia();
+      _nomeDaAparencia = data?['storeName'] as String?;
       if (data != null) {
-        storeName = (data['storeName'] ?? storeName) as String;
         primary = _color(data['primary'], primary);
         background = _color(data['background'], background);
         menu = _color(data['menu'], menu);
         final recent = data['recentColors'];
         if (recent is List) {
-          recentColors =
-              recent.whereType<int>().map((v) => Color(v)).toList();
+          recentColors = recent.whereType<int>().map((v) => Color(v)).toList();
         }
       }
-      notifyListeners();
     } catch (e) {
       debugPrint('Erro ao carregar aparência: $e');
     }
@@ -48,7 +98,7 @@ class ThemeManager extends ChangeNotifier {
 
   // Setters de pré-visualização (aplicam na hora, sem persistir).
   void setStoreName(String v) {
-    storeName = v;
+    _nomeDaAparencia = v;
     notifyListeners();
   }
 
@@ -75,20 +125,27 @@ class ThemeManager extends ChangeNotifier {
       recentColors = recentColors.sublist(0, 4);
     }
     notifyListeners();
-    _ref.set(
-      {'recentColors': recentColors.map((c) => c.toARGB32()).toList()},
-      SetOptions(merge: true),
-    );
+    _ref.set({
+      'recentColors': recentColors.map((c) => c.toARGB32()).toList(),
+    }, SetOptions(merge: true));
   }
 
-  Future<void> save() async {
-    await _ref.set({
-      'storeName': storeName,
+  /// O que a Aparência grava. O nome só vai se alguém o digitou (ou já
+  /// estava salvo): sem isso, a loja continua com o nome de
+  /// `stores/{id}.name`, e "Loja Digital" nunca é gravado por engano.
+  Map<String, dynamic> aparenciaParaSalvar() {
+    final nome = _nomeDaAparencia?.trim() ?? '';
+    return {
+      if (nome.isNotEmpty && nome != nomePadrao) 'storeName': nome,
       'primary': primary.toARGB32(),
       'background': background.toARGB32(),
       'menu': menu.toARGB32(),
       'recentColors': recentColors.map((c) => c.toARGB32()).toList(),
-    });
+    };
+  }
+
+  Future<void> save() async {
+    await _ref.set(aparenciaParaSalvar());
   }
 
   Future<void> discard() => _load();

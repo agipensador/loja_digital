@@ -143,9 +143,14 @@ class ProductScreen extends StatelessWidget {
                                 final locationId = context
                                     .read<StoresManager>()
                                     .fulfillingLocationFor(size);
-                                context.read<CartManager>().addToCart(
-                                  product,
-                                  locationId: locationId,
+                                // Sem esperar: vai já para o carrinho; se a
+                                // gravação falhar, o aviso aparece lá.
+                                avisarSeNaoEntrou(
+                                  context.read<CartManager>().addToCart(
+                                    product,
+                                    locationId: locationId,
+                                  ),
+                                  ScaffoldMessenger.of(context),
                                 );
                                 Navigator.of(context).pushNamed('/cart');
                               }
@@ -166,4 +171,21 @@ class ProductScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+const String textoNaoEntrouNoCarrinho =
+    'Não deu para pôr no carrinho. Confira a internet e tente de novo.';
+
+/// Mostra [textoNaoEntrouNoCarrinho] quando a gravação devolve `false`. O
+/// [messenger] é o do app (pego antes de navegar): o aviso aparece na tela
+/// que estiver aberta, inclusive no carrinho.
+Future<void> avisarSeNaoEntrou(
+  Future<bool> gravacao,
+  ScaffoldMessengerState messenger,
+) async {
+  final entrou = await gravacao.catchError((Object _) => false);
+  if (entrou || !messenger.mounted) return;
+  messenger.showSnackBar(
+    const SnackBar(content: Text(textoNaoEntrouNoCarrinho)),
+  );
 }

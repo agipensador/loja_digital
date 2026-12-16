@@ -183,15 +183,22 @@ class CartManager extends ChangeNotifier {
       existing.increment();
       notifyListeners();
       // Linha ainda nascendo: a quantidade vai quando o documento existir.
-      if (existing.id != null) {
+      if (existing.id == null) return true;
+      try {
         await _linhas.mudarQuantidade(
           loja,
           uid,
           existing.id!,
           existing.quantity,
         );
+        return true;
+      } catch (e) {
+        // Não gravou: a tela volta à quantidade que está no banco.
+        debugPrint('Erro ao mudar a quantidade no carrinho: $e');
+        existing.decrement();
+        notifyListeners();
+        return false;
       }
-      return true;
     }
 
     final vez = _conta.vez;
@@ -211,10 +218,14 @@ class CartManager extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('Erro ao pôr no carrinho: $e');
-      if (_conta.valeAinda(vez) && nova.id == null) {
+      if (!_conta.valeAinda(vez)) return false;
+      if (nova.id == null) {
         items.remove(nova);
-        notifyListeners();
+      } else {
+        // O documento nasceu com 1; a soma dos outros toques não gravou.
+        nova.quantity = 1;
       }
+      notifyListeners();
       return false;
     }
   }

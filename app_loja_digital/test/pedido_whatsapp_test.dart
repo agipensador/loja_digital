@@ -643,12 +643,33 @@ void main() {
     test('o carrinho da conta é lido pelo mesmo caminho', () async {
       expect(banco.lidas, ['loja_ju/ana']);
     });
+
+    test('mudar a quantidade falhou: devolve false e a tela volta', () async {
+      await cart.addToCart(blusa, locationId: 'centro');
+      banco.falharQuantidade = true;
+      final ok = await cart.addToCart(blusa, locationId: 'centro');
+      expect(ok, isFalse);
+      expect(cart.items.single.quantity, 1);
+    });
+
+    test('nasceu, mas a soma dos toques não gravou: fica com 1', () async {
+      banco.segurar = true;
+      final t1 = cart.addToCart(blusa, locationId: 'centro');
+      final t2 = cart.addToCart(blusa, locationId: 'centro');
+      banco.falharQuantidade = true;
+      banco.soltar('id1');
+      expect(await t1, isFalse);
+      expect(await t2, isTrue);
+      expect(cart.items.single.quantity, 1);
+      expect(cart.items.single.id, 'id1');
+    });
   });
 }
 
 class _LinhasFalsas implements LinhasDoCarrinho {
   bool segurar = false;
   bool falhar = false;
+  bool falharQuantidade = false;
   int criadas = 0;
   final Map<String, int> quantidades = {};
   final List<String> apagadas = [];
@@ -677,7 +698,10 @@ class _LinhasFalsas implements LinhasDoCarrinho {
     String uid,
     String id,
     int qtd,
-  ) async => quantidades[id] = qtd;
+  ) async {
+    if (falharQuantidade) throw Exception('sem rede');
+    quantidades[id] = qtd;
+  }
 
   @override
   Future<void> apagar(String loja, String uid, String id) async =>

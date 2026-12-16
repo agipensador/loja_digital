@@ -1,4 +1,5 @@
 import 'package:app_loja_digital/models/pedido_whatsapp.dart';
+import 'package:app_loja_digital/models/theme_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
@@ -295,6 +296,21 @@ class _FimDaCompraState extends State<FimDaCompra> {
               ),
             ElevatedButton.icon(
               key: ValueKey('enviar-${widget.pedidos[i].unidadeId}'),
+              // Ação principal: preenchido com a cor da loja, como o
+              // "Escolher a entrega", e texto que contrasta com ela.
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).primaryColor,
+                foregroundColor: ThemeManager.onColor(
+                  Theme.of(context).primaryColor,
+                ),
+                disabledBackgroundColor: Theme.of(
+                  context,
+                ).primaryColor.withAlpha(100),
+                disabledForegroundColor: ThemeManager.onColor(
+                  Theme.of(context).primaryColor,
+                ).withAlpha(180),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
               icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 18),
               label: const Text(textoEnviarPeloWhatsapp),
               // Sem await: o link já está pronto e abre no próprio toque.
