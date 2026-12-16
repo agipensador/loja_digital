@@ -122,21 +122,6 @@ void main() {
     });
   });
 
-  group('conta de outra loja', () {
-    test('cliente pertence à loja onde se cadastrou', () {
-      expect(contaDeOutraLoja('aal', 'aal'), isFalse);
-      expect(contaDeOutraLoja('loja_ju', 'aal'), isTrue);
-    });
-
-    test('conta antiga, sem loja, não é de outra', () {
-      expect(contaDeOutraLoja('', 'aal'), isFalse);
-    });
-
-    test('quem criou a loja nova entra nela com a conta antiga', () {
-      expect(contaDeOutraLoja('aal', 'nova', daEquipe: true), isFalse);
-    });
-  });
-
   group('Tenant', () {
     test('sem a flag, tudo igual a hoje: a loja do build', () {
       expect(Tenant.multiLoja, isFalse);

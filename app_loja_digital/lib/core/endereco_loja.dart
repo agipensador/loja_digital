@@ -76,16 +76,6 @@ List<String> pilhaInicial(String rota) {
   return const ['/'];
 }
 
-/// Cada cliente pertence só à loja onde se cadastrou (`users/{uid}.storeId`).
-/// Conta antiga sem loja ainda não pertence a nenhuma. Quem é da equipe da
-/// loja aberta entra nela mesmo com conta feita em outra: é o caso de quem
-/// cria a própria loja pelo site único (`criarLoja` não muda o `storeId`).
-bool contaDeOutraLoja(
-  String lojaDaConta,
-  String lojaAtual, {
-  bool daEquipe = false,
-}) => !daEquipe && lojaDaConta.isNotEmpty && lojaDaConta != lojaAtual;
-
 /// Se ir de [atual] para [alvo] precisa recarregar além de trocar o endereço:
 /// mesmo caminho e mesma busca (só o `#` muda, ou nada muda). O navegador
 /// não recarrega nesse caso, e a loja só é escolhida ao carregar (L8).

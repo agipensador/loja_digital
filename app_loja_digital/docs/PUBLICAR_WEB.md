@@ -245,6 +245,8 @@ funciona e a conta bloqueada se desbloqueia:
 firebase deploy --only functions,firestore:rules --project loja-digital-ju0714
 ```
 
+ou, sem depender do login no PC, pela tag `servidor-v<x.y.z>` (§8).
+
 1. **Logotipo da plataforma:** um PNG quadrado (≥ 512 px) em
    `flavors/plataforma/icon.png`, commitado. Sem ele, o ícone do site e do
    atalho é o do Flutter.
@@ -283,3 +285,71 @@ firebase deploy --only functions,firestore:rules --project loja-digital-ju0714
   (ficha `LOJA-app-por-loja.md`).
 - **Nome e ícone da aba:** são os da InfoRizz Lojas em todas as lojas até o
   app carregar. Ícone e nome por loja ficaram fora da L7.
+
+---
+
+## 8. Servidor e regras por tag (L35, 15/12/2026)
+
+A sessão do `firebase login` no PC vence (medido em 15/12: "credentials are
+no longer valid"). Desde a L35 o servidor sobe pelo GitHub, sem o PC.
+
+`.github/workflows/servidor.yml`:
+
+| Quando | O que faz |
+|---|---|
+| PR que toca `functions/`, `test_rules/`, `firestore.rules`, `storage.rules` ou `firebase.json` | testes das funções (`npm run lint`, `npm test`) e das regras (emulador). Nada vai para o ar. |
+| tag `servidor-v<x.y.z>` | os mesmos testes; verdes, publica `functions`, `firestore:rules` e `storage` no `loja-digital-ju0714` |
+
+- Teste vermelho: não publica.
+- Tag fora do formato (`servidor-v1`, `servidor-vteste`): fica vermelha e não
+  publica nada.
+- Sem o secret: avisa e termina verde, sem publicar.
+- Sem `--force`: se o servidor no ar tiver uma função que saiu do código, o
+  deploy **para** em vez de apagá-la. Apagar função se faz na sua máquina,
+  de propósito.
+
+### Ordem: servidor, depois site
+
+Sempre a tag `servidor-v…` primeiro e, verde, a `web-plataforma-v…` (§4). O
+site novo pode chamar uma função que só existe no servidor novo.
+
+### Papéis da conta de serviço **(você — uma vez)**
+
+É o mesmo secret `FIREBASE_SERVICE_ACCOUNT` do environment `producao` do §4.
+Se a conta foi criada só com os papéis do Hosting, acrescente estes no
+Google Cloud → IAM (projeto `loja-digital-ju0714`):
+
+| Papel | Por quê |
+|---|---|
+| Administrador do Cloud Functions (`roles/cloudfunctions.admin`) | criar e atualizar as funções (`criarLoja`, envio ao A2, Pix) |
+| Usuário da conta de serviço (`roles/iam.serviceAccountUser`) | as funções rodam como a conta padrão do Compute; publicar exige poder "agir como" ela |
+| Administrador das regras do Firebase (`roles/firebaserules.admin`) | publicar `firestore.rules` e `storage.rules` |
+| Editor do Cloud Build (`roles/cloudbuild.builds.editor`) | as funções de 2ª geração são compiladas no Cloud Build |
+| Escritor do Artifact Registry (`roles/artifactregistry.writer`) | a imagem compilada da função fica guardada lá |
+| Leitor do Firebase (`roles/firebase.viewer`) | o firebase-tools lê o projeto antes de publicar (já está no §4) |
+| Leitor de extensões do Firebase (`roles/firebaseextensions.viewer`) | o deploy de funções confere as extensões do projeto e para sem este papel |
+| Consumidor do Service Usage (`roles/serviceusage.serviceUsageConsumer`) | o firebase-tools confere se as APIs estão ligadas |
+
+Se o deploy parar com `403`/`Permission denied`, a mensagem diz qual
+permissão faltou: acrescente o papel e rode a tag de novo (tag nova:
+`servidor-v1.0.1`).
+
+### Parâmetros das funções **(você — uma vez)**
+
+As funções leem `A2_OFFER_INGEST_URL` e `LOJAS_SITE_URL` do
+`functions/.env`, que não vai para o git. No GitHub eles vêm das
+**variáveis** (não secrets) do environment `producao`: Settings →
+Environments → `producao` → *Add variable*.
+
+- `A2_OFFER_INGEST_URL`: a mesma do seu `functions/.env`. **Sem ela, a tag
+  sobe as funções com o envio ao A2 desligado** (a esteira avisa).
+- `LOJAS_SITE_URL`: só se não for `https://lojas.inforizz.com` (o padrão).
+
+### Mandar o servidor para o ar
+
+```bash
+git tag servidor-v1.0.0
+git push origin servidor-v1.0.0
+```
+
+Acompanhe na aba **Actions** → "Servidor (funções e regras)".

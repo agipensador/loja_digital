@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_loja_digital/core/tenant.dart';
+import 'package:app_loja_digital/models/cadastro_na_loja.dart';
 import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/models/store_account.dart';
@@ -66,8 +67,9 @@ class TenantManager extends ChangeNotifier {
     staff = [];
     if (!isMaster) return;
     _staffSub = Tenant.col('staff').snapshots().listen((snap) {
-      staff = snap.docs.map(StaffMember.fromDocument).toList()
-        ..sort((a, b) => a.name.compareTo(b.name));
+      staff =
+          snap.docs.map(StaffMember.fromDocument).toList()
+            ..sort((a, b) => a.name.compareTo(b.name));
       notifyListeners();
     }, onError: (Object e) => debugPrint('Erro ao ouvir equipe: $e'));
   }
@@ -118,9 +120,12 @@ class TenantManager extends ChangeNotifier {
   // Equipe (somente admin-master)
   // ---------------------------------------------------------------------
 
-  /// Adiciona alguém à equipe pelo e-mail (a pessoa precisa já ter conta
-  /// NESTA loja). [asMaster] = administrador (sócio) com acesso total; senão
-  /// gerente/funcionário ([role]) nas unidades [locationIds] (vazio = todas).
+  /// Adiciona alguém à equipe pelo e-mail. A pessoa precisa ter entrado
+  /// NESTA loja (`customers/{uid}`, L31) e ter o e-mail confirmado
+  /// (`emailVerificado`): sem isso, qualquer um criaria conta com o e-mail
+  /// de outra pessoa e entraria na equipe dela. [asMaster] = administrador
+  /// (sócio) com acesso total; senão gerente/funcionário ([role]) nas
+  /// unidades [locationIds] (vazio = todas).
   Future<String?> addMemberByEmail(
     String email, {
     bool asMaster = false,
@@ -130,19 +135,23 @@ class TenantManager extends ChangeNotifier {
     final s = store;
     if (s == null || !isMaster) return 'Apenas o dono pode alterar a equipe.';
 
-    // O filtro por loja também é o que permite às rules autorizar a busca.
-    final snap = await _firestore
-        .collection('users')
-        .where('storeId', isEqualTo: Tenant.storeId)
-        .where('email', isEqualTo: email.trim().toLowerCase())
-        .limit(1)
-        .get();
-    if (snap.docs.isEmpty) {
-      return 'Nenhum cliente desta loja com este e-mail. A pessoa precisa '
-          'criar conta na loja primeiro.';
+    // Só pelo caminho da loja: as regras não deixam buscar clientes de todas.
+    final QuerySnapshot<Map<String, dynamic>> snap;
+    try {
+      snap =
+          await Tenant.col('customers')
+              .where('email', isEqualTo: email.trim().toLowerCase())
+              .limit(1)
+              .get();
+    } catch (e) {
+      debugPrint('Busca de cliente por e-mail falhou: $e');
+      return 'Não deu para buscar agora. Confira a internet e tente de novo.';
     }
-    final doc = snap.docs.first;
-    final uid = doc.id;
+    final doc = snap.docs.isEmpty ? null : snap.docs.first;
+    final recusa = recusaParaEquipe(doc?.data());
+    if (recusa != null) return recusa;
+    final achado = doc!;
+    final uid = achado.id;
     if (s.isMaster(uid) || staff.any((m) => m.uid == uid)) {
       return 'Este usuário já faz parte da equipe.';
     }
@@ -160,8 +169,8 @@ class TenantManager extends ChangeNotifier {
       }
       final member = StaffMember(
         uid: uid,
-        name: (doc.data()['name'] ?? '') as String,
-        email: (doc.data()['email'] ?? '') as String,
+        name: (achado.data()['name'] ?? '') as String,
+        email: (achado.data()['email'] ?? '') as String,
         role: role,
         locationIds: locationIds,
       );

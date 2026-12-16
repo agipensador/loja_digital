@@ -1,3 +1,4 @@
+import 'package:app_loja_digital/common/botao_google.dart';
 import 'package:app_loja_digital/core/abrir_na_mesma_aba.dart';
 import 'package:app_loja_digital/core/sugestao_de_endereco.dart';
 import 'package:app_loja_digital/core/tenant.dart';
@@ -153,6 +154,7 @@ class _CriarLojaScreenState extends State<CriarLojaScreen> {
       }
       _erro = switch (f.motivo) {
         MotivoDaFalha.servidor => f.fraseDoServidor,
+        MotivoDaFalha.google => f.fraseDoGoogle,
         MotivoDaFalha.semInternet => t.criarLojaSemInternet,
         MotivoDaFalha.emailEmUso => t.criarLojaEmailEmUso,
         MotivoDaFalha.senhaFraca => t.criarLojaSenhaFraca,
@@ -187,6 +189,26 @@ class _CriarLojaScreenState extends State<CriarLojaScreen> {
       if (mounted) _irPara(conta);
     });
   }
+
+  /// L32: a janela do Google abre na hora (o `_fazer` só trava os botões
+  /// antes). Sem perfil com aceite, pergunta; a caixa já marcada vale.
+  Future<void> _entrarComGoogle() => _fazer(() async {
+    final conta = await _servico.entrarComGoogle(
+      pedirAceite: () async {
+        if (!_jaTenhoConta && _aceitouTermos) return true;
+        if (!mounted) return false;
+        return pedirAceiteDosTermos(
+          context,
+          aoVerTermos: () => _verDocumento(LegalDocument.terms),
+          aoVerPrivacidade: () => _verDocumento(LegalDocument.privacy),
+        );
+      },
+    );
+    // Fechou a janela ou não aceitou: fica onde estava.
+    if (conta == null) return;
+    widget.aoTrocarConta?.call();
+    if (mounted) _irPara(conta);
+  });
 
   Future<void> _jaConfirmei() => _fazer(() async {
     final conta = await _servico.conferirConfirmacao();
@@ -351,6 +373,16 @@ class _CriarLojaScreenState extends State<CriarLojaScreen> {
 
   List<Widget> _etapaConta(AppLocalizations t) => [
     _titulo(t.criarLojaContaTitulo, t.criarLojaContaTexto),
+    // L32: só no site.
+    if (_servico.googleDisponivel)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: BotaoEntrarComGoogle(
+          visivel: true,
+          ocupado: _ocupado,
+          aoTocar: _entrarComGoogle,
+        ),
+      ),
     if (!_jaTenhoConta)
       TextField(
         controller: _nome,

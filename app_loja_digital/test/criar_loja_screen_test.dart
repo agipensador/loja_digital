@@ -2,12 +2,16 @@
 // a resposta da `criarLoja`, com um serviço falso no lugar do Firebase.
 import 'dart:async';
 
+import 'package:app_loja_digital/common/botao_google.dart';
 import 'package:app_loja_digital/l10n/app_localizations.dart';
+import 'package:app_loja_digital/models/entrar_com_google.dart' as g;
 import 'package:app_loja_digital/screens/start_store/criar_loja_screen.dart';
 import 'package:app_loja_digital/screens/start_store/start_store_screen.dart';
 import 'package:app_loja_digital/services/criacao_de_loja.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'falsos_google.dart';
 
 class _Falso implements CriacaoDeLoja {
   _Falso({this.conta});
@@ -22,6 +26,38 @@ class _Falso implements CriacaoDeLoja {
 
   final List<String> chamadas = [];
   final List<Map<String, String>> lojasPedidas = [];
+
+  /// L32: o Google de verdade (a lógica), com autenticação e perfil falsos.
+  bool google = false;
+  final AuthGoogleFalsa authGoogle = AuthGoogleFalsa();
+  final PerfilFalso perfilGoogle = PerfilFalso();
+
+  @override
+  bool get googleDisponivel => google;
+
+  @override
+  Future<ContaDoLojista?> entrarComGoogle({
+    required Future<bool> Function() pedirAceite,
+  }) async {
+    chamadas.add('google');
+    final d = await g.entrarComGoogle(
+      auth: authGoogle,
+      perfil: perfilGoogle,
+      pedirAceite: pedirAceite,
+    );
+    switch (d.resultado) {
+      case g.ResultadoDoGoogle.entrou:
+        return conta = ContaDoLojista(
+          email: d.conta!.email,
+          emailConfirmado: true,
+        );
+      case g.ResultadoDoGoogle.cancelado:
+      case g.ResultadoDoGoogle.recusouTermos:
+        return null;
+      case g.ResultadoDoGoogle.falhou:
+        throw FalhaNaCriacao(MotivoDaFalha.google, fraseDoGoogle: d.frase);
+    }
+  }
 
   @override
   Future<ContaDoLojista?> contaAtual() async => conta;
@@ -76,6 +112,8 @@ class _Falso implements CriacaoDeLoja {
     return LojaCriada(slug: slug, nome: nome);
   }
 }
+
+const textoBotaoGoogleTela = g.textoBotaoGoogle;
 
 const _confirmada = ContaDoLojista(email: 'ju@x.com', emailConfirmado: true);
 const _naoConfirmada = ContaDoLojista(
@@ -495,6 +533,109 @@ void main() {
       final outro = falhaDaFuncao('permission-denied', 'x', null);
       expect(outro.motivo, MotivoDaFalha.desconhecido);
       expect(outro.fraseDoServidor, isNull);
+    });
+  });
+
+  group('entrar com Google (L32)', () {
+    testWidgets('fora do site o botão não aparece', (tester) async {
+      await abrirTela(tester, _Falso());
+      expect(find.text(textoBotaoGoogleTela), findsNothing);
+    });
+
+    testWidgets('conta nova: aceite, perfil gravado e vai para a loja', (
+      tester,
+    ) async {
+      final falso = _Falso()..google = true;
+      await abrirTela(tester, falso);
+
+      await tester.tap(find.text(textoBotaoGoogleTela));
+      // O botão de baixo gira enquanto a pergunta está aberta.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(aceiteTitulo), findsOneWidget);
+      expect(falso.perfilGoogle.perfis, isEmpty);
+
+      await tester.tap(find.byType(Checkbox).last);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, aceiteContinuar));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sua loja'), findsOneWidget);
+      expect(trocasDeConta, 1);
+      expect(
+        falso.perfilGoogle.perfis['g1']?['acceptedTermsVersion'],
+        isNotNull,
+      );
+    });
+
+    testWidgets('caixa do aceite já marcada: não pergunta de novo', (
+      tester,
+    ) async {
+      final falso = _Falso()..google = true;
+      await abrirTela(tester, falso);
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      await tester.tap(find.text(textoBotaoGoogleTela));
+      await tester.pumpAndSettle();
+      expect(find.text(aceiteTitulo), findsNothing);
+      expect(find.text('Sua loja'), findsOneWidget);
+    });
+
+    testWidgets('recusou o aceite: fica na conta, conta nova apagada', (
+      tester,
+    ) async {
+      final falso = _Falso()..google = true;
+      await abrirTela(tester, falso);
+      await tester.tap(find.text(textoBotaoGoogleTela));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text(aceiteCancelar));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Primeiro, a sua conta'), findsOneWidget);
+      expect(falso.authGoogle.chamadas, ['entrar', 'apagarConta:g1', 'sair']);
+      expect(falso.perfilGoogle.perfis, isEmpty);
+      expect(trocasDeConta, 0);
+    });
+
+    testWidgets('janela fechada: nada muda e nada aparece', (tester) async {
+      final falso = _Falso()..google = true;
+      falso.authGoogle.falhaAoEntrar = 'popup-closed-by-user';
+      await abrirTela(tester, falso);
+      await tester.tap(find.text(textoBotaoGoogleTela));
+      await tester.pumpAndSettle();
+      expect(find.text('Primeiro, a sua conta'), findsOneWidget);
+      expect(find.text(g.googleErro), findsNothing);
+      expect(find.text(g.googleJanelaBloqueada), findsNothing);
+    });
+
+    testWidgets('janela bloqueada: a frase em português', (tester) async {
+      final falso = _Falso()..google = true;
+      falso.authGoogle.falhaAoEntrar = 'popup-blocked';
+      await abrirTela(tester, falso);
+      await tester.tap(find.text(textoBotaoGoogleTela));
+      await tester.pumpAndSettle();
+      expect(find.text(g.googleJanelaBloqueada), findsOneWidget);
+    });
+
+    testWidgets('janela aberta: os botões travam (sem toque duplo)', (
+      tester,
+    ) async {
+      final falso = _Falso()..google = true;
+      falso.authGoogle.segurarJanela = Completer<void>();
+      await abrirTela(tester, falso);
+      await tester.tap(find.text(textoBotaoGoogleTela));
+      await tester.pump();
+      await tester.tap(find.text(textoBotaoGoogleTela), warnIfMissed: false);
+      await tester.pump();
+      final b = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, textoBotaoGoogleTela),
+      );
+      expect(b.onPressed, isNull);
+      expect(falso.chamadas.where((c) => c == 'google'), hasLength(1));
+      falso.authGoogle.falhaAoEntrar = 'popup-closed-by-user';
+      falso.authGoogle.segurarJanela!.complete();
+      await tester.pumpAndSettle();
     });
   });
 }

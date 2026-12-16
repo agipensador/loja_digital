@@ -1,4 +1,6 @@
+import 'package:app_loja_digital/models/entrar_com_google.dart' as g;
 import 'package:app_loja_digital/models/user.dart' as app;
+import 'package:app_loja_digital/services/autenticacao_google.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
@@ -34,6 +36,10 @@ enum MotivoDaFalha {
 
   /// A `criarLoja` recusou: a frase dela vai para a tela.
   servidor,
+
+  /// O login com Google não deu: a frase pronta vem em
+  /// [FalhaNaCriacao.fraseDoGoogle] (L32).
+  google,
   desconhecido,
 }
 
@@ -43,6 +49,7 @@ class FalhaNaCriacao implements Exception {
     this.fraseDoServidor,
     this.motivoDoServidor,
     this.slugDaMinhaLoja,
+    this.fraseDoGoogle,
   });
 
   final MotivoDaFalha motivo;
@@ -56,6 +63,9 @@ class FalhaNaCriacao implements Exception {
   /// `ja_tem_loja`: o endereço da loja que esta conta já criou (a tela
   /// oferece abrir).
   final String? slugDaMinhaLoja;
+
+  /// Frase do login com Google (`fraseDoGoogle`).
+  final String? fraseDoGoogle;
 
   /// A recusa é sobre o endereço (a tela mostra debaixo do campo).
   bool get doEndereco => motivoDoServidor?.startsWith('slug_') ?? false;
@@ -81,6 +91,17 @@ abstract class CriacaoDeLoja {
 
   Future<ContaDoLojista> entrar({required String email, required String senha});
 
+  /// Mostra "Entrar com Google" (só no site). L32.
+  bool get googleDisponivel;
+
+  /// Abre a janela do Google na hora (chame direto do toque). Sem perfil com
+  /// o aceite, [pedirAceite] pergunta antes de gravar qualquer coisa.
+  /// `null`: a pessoa fechou a janela ou não aceitou (e saiu). Recusa vira
+  /// [FalhaNaCriacao] com [MotivoDaFalha.google].
+  Future<ContaDoLojista?> entrarComGoogle({
+    required Future<bool> Function() pedirAceite,
+  });
+
   Future<void> reenviarConfirmacao();
 
   /// Relê a conta no servidor (o "confirmado" fica guardado no aparelho) e,
@@ -103,11 +124,22 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
   }) : _auth = auth ?? fb.FirebaseAuth.instance,
        _firestore = firestore ?? FirebaseFirestore.instance,
        _functions =
-           functions ?? FirebaseFunctions.instanceFor(region: regiaoDasFuncoes);
+           functions ??
+           FirebaseFunctions.instanceFor(region: regiaoDasFuncoes) {
+    _google = AutenticacaoGoogleFirebase(auth: _auth);
+    _perfil = PerfilDaContaFirestore(firestore: _firestore);
+  }
 
   final fb.FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
   final FirebaseFunctions _functions;
+  late final g.AutenticacaoGoogle _google;
+  late final g.PerfilDaConta _perfil;
+
+  /// Cada login muda a vez; [contaAtual] só desfaz a sessão se nenhum login
+  /// começou enquanto conferia (revisão da L32).
+  int _vezDoLogin = 0;
+  int _loginsEmAndamento = 0;
 
   ContaDoLojista? _conta(fb.User? u) =>
       u == null
@@ -118,8 +150,64 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
           );
 
   @override
-  Future<ContaDoLojista?> contaAtual() async =>
-      _conta(await _auth.authStateChanges().first);
+  Future<ContaDoLojista?> contaAtual() async {
+    final vez = _vezDoLogin;
+    final u = await _auth.authStateChanges().first;
+    if (u == null) return null;
+    // L32: conta só Google sem o aceite (página recarregada no meio dele)
+    // não cria loja: sai. Sem dar para ler o perfil, pede a conta de novo
+    // sem sair nem apagar nada.
+    final situacao = await g.conferirSessao(
+      uid: u.uid,
+      provedores: provedoresDe(u),
+      perfil: _perfil,
+    );
+    if (situacao == g.SituacaoDaSessao.sair) {
+      if (g.restauracaoPodeSair(
+        vezNoInicio: vez,
+        vezAgora: _vezDoLogin,
+        loginEmAndamento: _loginsEmAndamento > 0,
+      )) {
+        await _auth.signOut();
+      }
+      return null;
+    }
+    if (situacao == g.SituacaoDaSessao.naoSei) return null;
+    return _conta(u);
+  }
+
+  @override
+  bool get googleDisponivel => _google.disponivel;
+
+  @override
+  Future<ContaDoLojista?> entrarComGoogle({
+    required Future<bool> Function() pedirAceite,
+  }) async {
+    _vezDoLogin++;
+    _loginsEmAndamento++;
+    final g.DesfechoDoGoogle d;
+    try {
+      d = await g.entrarComGoogle(
+        auth: _google,
+        perfil: _perfil,
+        pedirAceite: pedirAceite,
+      );
+    } finally {
+      _loginsEmAndamento--;
+    }
+    switch (d.resultado) {
+      case g.ResultadoDoGoogle.entrou:
+        return _conta(_auth.currentUser);
+      case g.ResultadoDoGoogle.cancelado:
+      case g.ResultadoDoGoogle.recusouTermos:
+        return null;
+      case g.ResultadoDoGoogle.falhou:
+        throw FalhaNaCriacao(
+          MotivoDaFalha.google,
+          fraseDoGoogle: d.frase ?? g.googleErro,
+        );
+    }
+  }
 
   @override
   Future<ContaDoLojista> criarConta({
@@ -127,6 +215,7 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
     required String email,
     required String senha,
   }) => _comFalhaDoLogin(() async {
+    _vezDoLogin++;
     final r = await _auth.createUserWithEmailAndPassword(
       email: email.trim(),
       password: senha,
@@ -160,6 +249,7 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
     required String email,
     required String senha,
   }) => _comFalhaDoLogin(() async {
+    _vezDoLogin++;
     final r = await _auth.signInWithEmailAndPassword(
       email: email.trim(),
       password: senha,

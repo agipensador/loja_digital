@@ -1,5 +1,6 @@
 import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/models/address.dart';
+import 'package:app_loja_digital/models/cadastro_na_loja.dart';
 import 'package:app_loja_digital/models/cart_product.dart';
 import 'package:app_loja_digital/models/delivery_option.dart';
 import 'package:app_loja_digital/models/item_size.dart';
@@ -7,6 +8,7 @@ import 'package:app_loja_digital/models/order.dart';
 import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
+import 'package:app_loja_digital/services/banco_do_cadastro.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 import 'package:flutter/foundation.dart';
 
@@ -19,6 +21,10 @@ class CartManager extends ChangeNotifier {
 
   String? _userId;
   String? get userId => _userId;
+
+  /// Conta e loja do carrinho na tela (L31): cada troca joga fora as
+  /// respostas atrasadas da anterior.
+  final ContaDaVez _conta = ContaDaVez();
 
   Address? address;
   Address? get deliveryAddress => address;
@@ -47,20 +53,21 @@ class CartManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Atualiza usuário (chamado pelo ProxyProvider / ChangeNotifierProxyProvider)
-  /// Recebe o UserManager e tenta extrair um id (compatível com diferentes implementações).
+  /// Chamado pelo ChangeNotifierProxyProvider a cada aviso do UserManager.
+  /// Só recarrega quando muda a conta ou a loja (L31): o carrinho é de cada
+  /// loja, em `stores/{loja}/customers/{uid}/cart`.
   CartManager updateUser(UserManager userManager) {
-    // pega dinamicamente o id (pode ser app.User com .id ou firebase user com .uid)
-    final dynamic u = userManager.user;
-    final String? uid = (u == null) ? null : (u.id ?? u.uid);
+    final uid = userManager.user?.id;
+    if (!_conta.trocar(uid, Tenant.storeId)) return this;
 
     _userId = uid;
     items.clear();
     address = null;
     deliveryOption = null;
+    selectedDeliveryDate = null;
 
     if (_userId != null) {
-      _loadCartItems();
+      _loadCartItems(_conta.vez);
     } else {
       notifyListeners();
     }
@@ -72,19 +79,20 @@ class CartManager extends ChangeNotifier {
     if (_userId == null) {
       throw StateError('Usuário não definido');
     }
-    return _firestore.collection('users').doc(_userId).collection('cart');
+    return colecaoDoCliente(Tenant.storeId, _userId!, 'cart');
   }
 
-  Future<void> _loadCartItems() async {
+  Future<void> _loadCartItems(int vez) async {
     try {
       final snap = await _userCartRef().get();
+      // Trocou de conta enquanto lia: este carrinho é da anterior.
+      if (!_conta.valeAinda(vez)) return;
       items
         ..clear()
         ..addAll(snap.docs.map((d) => CartProduct.fromDocument(d)).toList());
       notifyListeners();
     } catch (e) {
-      // ignore: avoid_print
-      print('Erro ao carregar cart items: $e');
+      debugPrint('Erro ao carregar o carrinho: $e');
     }
   }
 
@@ -100,8 +108,7 @@ class CartManager extends ChangeNotifier {
 
   /// Parte da taxa da plataforma que o CLIENTE paga (0 quando a loja
   /// absorve — padrão). A plataforma sempre recebe [platformFee] via split.
-  num get serviceFee =>
-      items.isEmpty ? 0 : serviceFeeConfig.chargedToCustomer;
+  num get serviceFee => items.isEmpty ? 0 : serviceFeeConfig.chargedToCustomer;
 
   num get platformFee => items.isEmpty ? 0 : serviceFeeConfig.amount;
 
@@ -141,8 +148,9 @@ class CartManager extends ChangeNotifier {
     }
 
     try {
-      final existing =
-          items.firstWhere((p) => p.stackable(product, locationId));
+      final existing = items.firstWhere(
+        (p) => p.stackable(product, locationId),
+      );
       existing.increment();
       notifyListeners();
 
@@ -154,9 +162,13 @@ class CartManager extends ChangeNotifier {
       }
     } catch (e) {
       // não encontrou -> cria novo
-      final cartProduct =
-          CartProduct.fromProduct(product, locationId: locationId);
+      final vez = _conta.vez;
+      final cartProduct = CartProduct.fromProduct(
+        product,
+        locationId: locationId,
+      );
       final docRef = await _userCartRef().add(cartProduct.toCartItemMap());
+      if (!_conta.valeAinda(vez)) return;
       cartProduct.id = docRef.id;
       items.add(cartProduct);
       notifyListeners();
@@ -229,20 +241,24 @@ class CartManager extends ChangeNotifier {
       for (final entry in byProduct.entries) {
         final data = productData[entry.key]!;
         final sizes = List<Map<String, dynamic>>.from(
-            (data['sizes'] as List<dynamic>? ?? [])
-                .map((e) => Map<String, dynamic>.from(e as Map)));
+          (data['sizes'] as List<dynamic>? ?? []).map(
+            (e) => Map<String, dynamic>.from(e as Map),
+          ),
+        );
 
         for (final cp in entry.value) {
           final index = sizes.indexWhere((s) => s['name'] == cp.size);
           if (index < 0) {
             throw CheckoutException(
-                'Tamanho "${cp.size}" indisponível para ${cp.product?.name}');
+              'Tamanho "${cp.size}" indisponível para ${cp.product?.name}',
+            );
           }
           final size = ItemSize.fromMap(sizes[index]);
           final int stock = size.stockAt(cp.locationId);
           if (stock < cp.quantity) {
             throw CheckoutException(
-                'Estoque insuficiente para ${cp.product?.name} (${cp.size})');
+              'Estoque insuficiente para ${cp.product?.name} (${cp.size})',
+            );
           }
           size.setStockAt(cp.locationId, stock - cp.quantity);
           sizes[index] = size.toMap();
@@ -256,8 +272,10 @@ class CartManager extends ChangeNotifier {
 
       // ---- ESCRITAS ----
       for (final e in newSizes.entries) {
-        tx.update(Tenant.col('products').doc(e.key),
-            {'sizes': e.value, 'updatedAt': FieldValue.serverTimestamp()});
+        tx.update(Tenant.col('products').doc(e.key), {
+          'sizes': e.value,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       }
       tx.set(counterRef, {'current': nextId});
 
@@ -269,7 +287,10 @@ class CartManager extends ChangeNotifier {
     for (final cp in items) {
       final size = cp.itemSize;
       if (size != null) {
-        size.setStockAt(cp.locationId, size.stockAt(cp.locationId) - cp.quantity);
+        size.setStockAt(
+          cp.locationId,
+          size.stockAt(cp.locationId) - cp.quantity,
+        );
       }
     }
 
