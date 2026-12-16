@@ -39,15 +39,20 @@ class AutenticacaoGoogleFirebase implements AutenticacaoGoogle {
   }
 
   @override
-  Future<void> reautenticar() async {
+  Future<void> reautenticar(String uidEsperado) async {
     final u = _auth.currentUser;
     if (u == null) throw const FalhaDoGoogle('sem-conta');
+    // A exclusão apaga a conta da tela: Auth em outra conta para aqui.
+    if (u.uid != uidEsperado) throw const FalhaDoGoogle('user-mismatch');
     try {
       await u.reauthenticateWithPopup(_provedor());
     } on fb.FirebaseAuthException catch (e) {
       throw FalhaDoGoogle(e.code);
     }
   }
+
+  @override
+  String? get uidAtual => _auth.currentUser?.uid;
 
   @override
   Future<void> renovarToken() async {

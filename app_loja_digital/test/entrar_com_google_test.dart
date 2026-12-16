@@ -432,6 +432,7 @@ void main() {
       final d = await excluirComGoogle(
         auth: auth,
         passos: passos,
+        uidEsperado: 'g1',
         lojaAberta: 'armarinhosdaju',
       );
       expect(d.resultado, ResultadoDaExclusaoComGoogle.excluida);
@@ -452,6 +453,7 @@ void main() {
       final d = await excluirComGoogle(
         auth: AuthGoogleFalsa()..falhaAoReautenticar = 'popup-closed-by-user',
         passos: passos,
+        uidEsperado: 'g1',
       );
       expect(d.resultado, ResultadoDaExclusaoComGoogle.cancelada);
       expect(d.frase, isNull);
@@ -463,6 +465,7 @@ void main() {
       final d = await excluirComGoogle(
         auth: AuthGoogleFalsa()..falhaAoReautenticar = 'user-mismatch',
         passos: passos,
+        uidEsperado: 'g1',
       );
       expect(d.resultado, ResultadoDaExclusaoComGoogle.falhou);
       expect(d.frase, googleOutraConta);
@@ -471,7 +474,11 @@ void main() {
 
     test('dono de alguma loja continua sem se excluir', () async {
       final passos = _PassosFalsos()..dono = true;
-      final d = await excluirComGoogle(auth: AuthGoogleFalsa(), passos: passos);
+      final d = await excluirComGoogle(
+        auth: AuthGoogleFalsa(),
+        passos: passos,
+        uidEsperado: 'g1',
+      );
       expect(d.resultado, ResultadoDaExclusaoComGoogle.donoDeLoja);
       expect(d.frase, falhaDonoNaoExclui);
       expect(passos.chamadas, ['dono?']);
@@ -676,6 +683,153 @@ void main() {
       expect(s, SituacaoDaSessao.sair);
       expect(perfil.perfis, isEmpty);
       expect(perfil.chamadas.where((c) => c.startsWith('gravar')), isEmpty);
+    });
+  });
+
+  group('revisão da L32', () {
+    test('o cadastro de conta Google sai sem foto', () {
+      final conta = contaQueEntraDoLogin(
+        uid: 'g1',
+        nomeDoPerfil: '',
+        nomeDoLogin: 'Gi Rizz',
+        emailDoLogin: 'Gi@Gmail.com',
+        emailDoPerfil: '',
+        emailVerificado: true,
+      );
+      expect(conta.photoUrl, isNull);
+      expect(conta.nome, 'Gi Rizz');
+      final dados = dadosDoCadastro(
+        nome: conta.nome,
+        email: conta.email,
+        emailVerificado: conta.emailVerificado,
+        photoUrl: conta.photoUrl,
+        agora: 'T',
+        novo: true,
+      );
+      // A regra aceita o campo nulo; ele vai, mas sem a foto do provedor.
+      expect(dados.containsKey('photoUrl'), isTrue);
+      expect(dados['photoUrl'], isNull);
+      expect(dados['email'], 'gi@gmail.com');
+    });
+
+    test('o nome do perfil vale mais que o do Google', () {
+      final conta = contaQueEntraDoLogin(
+        uid: 'g1',
+        nomeDoPerfil: 'Giovanni',
+        nomeDoLogin: 'Gi Rizz',
+        emailDoLogin: null,
+        emailDoPerfil: 'gi@gmail.com',
+        emailVerificado: false,
+      );
+      expect(conta.nome, 'Giovanni');
+      expect(conta.email, 'gi@gmail.com');
+      expect(conta.photoUrl, isNull);
+    });
+
+    test('a janela devolveu outra conta: a anterior sai da tela', () {
+      expect(esqueceContaAnterior(anterior: 'a', nova: 'b'), isTrue);
+      expect(esqueceContaAnterior(anterior: 'b', nova: 'b'), isFalse);
+      expect(esqueceContaAnterior(anterior: null, nova: 'b'), isFalse);
+    });
+
+    test('a conta é avisada logo que a janela volta, antes de ler', () async {
+      final auth = AuthGoogleFalsa();
+      final perfil = PerfilFalso();
+      List<String>? lidoNaHora;
+      await entrarComGoogle(
+        auth: auth,
+        perfil: perfil,
+        pedirAceite: () async => true,
+        aoAbrirConta: (c) {
+          expect(c.uid, 'g1');
+          lidoNaHora = List.of(perfil.chamadas);
+        },
+      );
+      expect(lidoNaHora, isEmpty);
+    });
+
+    test('a janela fechada não avisa conta nenhuma', () async {
+      var avisou = false;
+      await entrarComGoogle(
+        auth: AuthGoogleFalsa()..falhaAoEntrar = 'popup-closed-by-user',
+        perfil: PerfilFalso(),
+        pedirAceite: () async => true,
+        aoAbrirConta: (_) => avisou = true,
+      );
+      expect(avisou, isFalse);
+    });
+
+    test('no fim do login, a tela tem de ser da conta do Auth', () {
+      expect(
+        contaDaTelaConfere(uidDoAuth: 'b', uidDaSessao: 'b', uidDoPerfil: 'b'),
+        isTrue,
+      );
+      // A logado, entrou B e a leitura de B falhou: falha.
+      expect(
+        contaDaTelaConfere(uidDoAuth: 'b', uidDaSessao: 'a', uidDoPerfil: 'a'),
+        isFalse,
+      );
+      expect(
+        contaDaTelaConfere(
+          uidDoAuth: 'b',
+          uidDaSessao: null,
+          uidDoPerfil: null,
+        ),
+        isFalse,
+      );
+      expect(
+        contaDaTelaConfere(uidDoAuth: 'b', uidDaSessao: 'b', uidDoPerfil: null),
+        isFalse,
+      );
+      expect(
+        contaDaTelaConfere(
+          uidDoAuth: null,
+          uidDaSessao: null,
+          uidDoPerfil: null,
+        ),
+        isFalse,
+      );
+    });
+
+    test('a restauração não desfaz um login que começou no meio', () {
+      expect(
+        restauracaoPodeSair(
+          vezNoInicio: 0,
+          vezAgora: 0,
+          loginEmAndamento: false,
+        ),
+        isTrue,
+      );
+      expect(
+        restauracaoPodeSair(
+          vezNoInicio: 0,
+          vezAgora: 1,
+          loginEmAndamento: false,
+        ),
+        isFalse,
+      );
+      expect(
+        restauracaoPodeSair(
+          vezNoInicio: 1,
+          vezAgora: 1,
+          loginEmAndamento: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('excluir: Auth em outra conta para antes de abrir a janela', () async {
+      final auth = AuthGoogleFalsa()..uidNoAuth = 'outra';
+      final passos = _PassosFalsos();
+      final d = await excluirComGoogle(
+        auth: auth,
+        passos: passos,
+        uidEsperado: 'g1',
+      );
+      expect(d.resultado, ResultadoDaExclusaoComGoogle.falhou);
+      expect(d.frase, googleOutraConta);
+      expect(auth.chamadas, isEmpty);
+      expect(passos.chamadas, isEmpty);
     });
   });
 }

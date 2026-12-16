@@ -112,9 +112,13 @@ abstract class AutenticacaoGoogle {
   /// [FalhaDoGoogle].
   Future<ContaDoGoogle> entrar();
 
-  /// Pede o Google de novo para a conta logada (excluir a conta). Outra
-  /// conta escolhida lança [FalhaDoGoogle] `user-mismatch`.
-  Future<void> reautenticar();
+  /// Pede o Google de novo para a conta logada (excluir a conta). Se a conta
+  /// logada não é [uidEsperado], ou outra conta é escolhida, lança
+  /// [FalhaDoGoogle] `user-mismatch` (no primeiro caso, sem abrir a janela).
+  Future<void> reautenticar(String uidEsperado);
+
+  /// O uid da conta logada no Auth agora.
+  String? get uidAtual;
 
   /// Token novo: traz o `email_verified` que as regras comparam.
   Future<void> renovarToken();
@@ -204,15 +208,20 @@ class DesfechoDoGoogle {
 /// bloqueada sai. 4) Sem aceite, [pedirAceite]; recusou, sai (e apaga a
 /// conta que nasceu agora e não tem perfil). 5) Grava o aceite. 6) Renova o
 /// token (o `email_verified` que as regras olham).
+///
+/// [aoAbrirConta] avisa assim que a janela devolve a conta (antes de ler o
+/// perfil): é a hora de a tela esquecer uma conta anterior diferente.
 Future<DesfechoDoGoogle> entrarComGoogle({
   required AutenticacaoGoogle auth,
   required PerfilDaConta perfil,
   required Future<bool> Function() pedirAceite,
+  void Function(ContaDoGoogle conta)? aoAbrirConta,
   Duration prazo = const Duration(seconds: 15),
 }) async {
   final ContaDoGoogle conta;
   try {
     conta = await auth.entrar();
+    aoAbrirConta?.call(conta);
   } on FalhaDoGoogle catch (e) {
     final frase = fraseDoGoogle(e.codigo);
     return frase == null
@@ -339,13 +348,24 @@ class DesfechoDaExclusao {
   final String? frase;
 }
 
+///
+/// [uidEsperado] é a conta que a exclusão vai apagar (a da tela). Se o Auth
+/// estiver em outra, para antes de abrir a janela, com a frase de outra
+/// conta.
 Future<DesfechoDaExclusao> excluirComGoogle({
   required AutenticacaoGoogle auth,
   required PassosDaExclusao passos,
+  required String uidEsperado,
   String? lojaAberta,
 }) async {
+  if (auth.uidAtual != uidEsperado) {
+    return const DesfechoDaExclusao(
+      ResultadoDaExclusaoComGoogle.falhou,
+      frase: googleOutraConta,
+    );
+  }
   try {
-    await auth.reautenticar();
+    await auth.reautenticar(uidEsperado);
   } on FalhaDoGoogle catch (e) {
     final frase = fraseDoGoogle(e.codigo);
     return frase == null
@@ -387,3 +407,35 @@ bool assumeALojaPendente({
     donos.isEmpty &&
     pendente == (email ?? '').toLowerCase() &&
     emailVerificado;
+
+// ---------------------------------------------------------------------------
+// Decisões do UserManager (revisão da L32), puras para testar.
+// ---------------------------------------------------------------------------
+
+/// O login devolveu outra conta: a anterior sai da tela na hora (carrinho,
+/// cadastro e nome dela não podem ficar com o Auth na conta nova).
+bool esqueceContaAnterior({required String? anterior, required String nova}) =>
+    anterior != null && anterior != nova;
+
+/// No fim do login, a tela (perfil e sessão) é da conta que está no Auth?
+/// Se não for, o login falha e nada fica pela metade.
+bool contaDaTelaConfere({
+  required String? uidDoAuth,
+  required String? uidDaSessao,
+  required String? uidDoPerfil,
+}) => uidDoAuth != null && uidDaSessao == uidDoAuth && uidDoPerfil == uidDoAuth;
+
+/// A sessão restaurada só é desfeita se nenhum login começou enquanto ela
+/// era conferida (o login com Google em andamento tem o mesmo uid e ainda
+/// não gravou o aceite).
+bool restauracaoPodeSair({
+  required int vezNoInicio,
+  required int vezAgora,
+  required bool loginEmAndamento,
+}) => vezNoInicio == vezAgora && !loginEmAndamento;
+
+/// O login entrou no Auth, mas a tela não ficou com a conta (perfil não
+/// lido, conta trocada no meio).
+const String falhaAoCarregarConta =
+    'Não deu para carregar a sua conta agora. Confira a internet e tente de '
+    'novo.';

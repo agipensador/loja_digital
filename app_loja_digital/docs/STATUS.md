@@ -31,7 +31,12 @@
 - Frases em português para cada recusa (`fraseDoGoogle`). O login por
   e-mail e senha não mudou. Lógica em `lib/models/entrar_com_google.dart`
   (sem Firebase); Firebase em `lib/services/autenticacao_google.dart`.
-- Testes: `flutter test` 251 verdes (42 novos, com autenticação falsa).
+- **Revisão:** o cadastro na loja vai sem a foto do provedor (`photoUrl`
+  nulo). Login que troca de conta esquece a anterior na hora e falha se a
+  tela não ficar com a conta do Auth (senha e Google, em `_depoisDoLogin`).
+  A restauração da sessão não desfaz um login que começou no meio. Excluir
+  confere a conta antes de abrir a janela do Google.
+- Testes: `flutter test` 259 verdes (50 novos, com autenticação falsa).
   Regras sem mudança. **Nada visto em navegador de verdade** (a janela do
   Google só abre no site publicado ou no `flutter run -d chrome` com o
   domínio autorizado).

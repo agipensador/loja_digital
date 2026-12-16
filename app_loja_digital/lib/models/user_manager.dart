@@ -51,6 +51,10 @@ class UserManager extends ChangeNotifier {
   /// mexe no estado da nova.
   int _vezDoCadastro = 0;
 
+  /// Cada login (senha, Google, cadastro) muda a vez: a restauração da
+  /// sessão que começou antes não desfaz a sessão nova (revisão da L32).
+  int _vezDoLogin = 0;
+
   /// A pessoa tocou em "Agora não" no Perfil (vale até trocar de conta).
   bool _agoraNao = false;
   bool get agoraNao => _agoraNao;
@@ -146,6 +150,7 @@ class UserManager extends ChangeNotifier {
     required Function(String) onFail,
     required Function(String?) onSuccess,
   }) async {
+    _vezDoLogin++;
     loading = true;
     try {
       final fb.UserCredential result = await auth.signInWithEmailAndPassword(
@@ -168,8 +173,29 @@ class UserManager extends ChangeNotifier {
     required Function(String) onFail,
     required Function(String?) onSuccess,
   }) async {
+    // Revisão da L32: entrou outra conta? A anterior sai da tela já, antes
+    // de qualquer leitura (que pode falhar e deixar a tela na anterior).
+    if (conta != null &&
+        esqueceContaAnterior(anterior: _firebaseUser?.uid, nova: conta.uid)) {
+      _esquecerConta();
+    }
     // Carrega o perfil salvo (não sobrescreve o nome com o form de login).
-    final loaded = await _loadCurrentUser(firebaseUser: conta);
+    final app.User? loaded;
+    try {
+      loaded = await _loadCurrentUser(firebaseUser: conta);
+    } catch (_) {
+      if (!_telaConfere()) _esquecerConta();
+      rethrow;
+    }
+    // A tela tem de ser da conta do Auth; senão o login falha inteiro.
+    if (!_telaConfere()) {
+      if (conta != null && auth.currentUser?.uid == conta.uid) {
+        await auth.signOut();
+      }
+      _esquecerConta();
+      onFail(falhaAoCarregarConta);
+      return;
+    }
 
     // Conta bloqueada pelo painel da plataforma.
     final blocked =
@@ -205,6 +231,12 @@ class UserManager extends ChangeNotifier {
     onSuccess(conta?.uid);
   }
 
+  bool _telaConfere() => contaDaTelaConfere(
+    uidDoAuth: auth.currentUser?.uid,
+    uidDaSessao: _firebaseUser?.uid,
+    uidDoPerfil: user?.id,
+  );
+
   /// L32: "Entrar com Google" (só no site). [pedirAceite] mostra o aceite
   /// dos Termos quando a conta ainda não tem perfil com ele; nada vai ao
   /// Firestore antes do "sim". Janela fechada e aceite recusado voltam
@@ -215,6 +247,8 @@ class UserManager extends ChangeNotifier {
     required Function(String?) onSuccess,
   }) async {
     if (_loading) return;
+    // A restauração da sessão em andamento não desfaz este login.
+    _vezDoLogin++;
     // `loading` avisa a tela na hora (trava os botões); a janela abre logo
     // em seguida, sem nada assíncrono no meio.
     loading = true;
@@ -223,6 +257,11 @@ class UserManager extends ChangeNotifier {
         auth: google,
         perfil: _perfil,
         pedirAceite: pedirAceite,
+        aoAbrirConta: (c) {
+          if (esqueceContaAnterior(anterior: _firebaseUser?.uid, nova: c.uid)) {
+            _esquecerConta();
+          }
+        },
       );
       if (d.resultado != ResultadoDoGoogle.entrou) {
         // A sessão pode ter saído (recusa, falha depois da janela).
@@ -231,30 +270,22 @@ class UserManager extends ChangeNotifier {
           onFail(d.frase ?? googleErro);
         }
       } else {
-        var falhou = false;
-        String? uid;
+        // A tela que não é da conta do Auth vira falha em _depoisDoLogin.
         await _depoisDoLogin(
           auth.currentUser,
-          onFail: (f) {
-            falhou = true;
-            onFail(f);
-          },
-          onSuccess: (u) => uid = u,
+          onFail: onFail,
+          onSuccess: onSuccess,
         );
-        if (!falhou) {
-          if (user == null) {
-            // O perfil não foi lido agora: não fica logado pela metade.
-            await auth.signOut();
-            _esquecerConta();
-            onFail(googleSemRede);
-          } else {
-            onSuccess(uid);
-          }
-        }
       }
     } catch (e) {
       debugPrint('Entrar com Google falhou: $e');
-      if (auth.currentUser?.uid != _firebaseUser?.uid) _esquecerConta();
+      // Não fica logado pela metade: Auth numa conta, tela em nenhuma.
+      if (!_telaConfere()) {
+        _esquecerConta();
+        try {
+          await auth.signOut();
+        } catch (_) {}
+      }
       onFail(googleErro);
     }
     loading = false;
@@ -273,6 +304,7 @@ class UserManager extends ChangeNotifier {
     required Function(String) onFail,
     required Function() onSuccess,
   }) async {
+    _vezDoLogin++;
     loading = true;
     try {
       final fb.UserCredential result = await auth
@@ -399,16 +431,15 @@ class UserManager extends ChangeNotifier {
     return r.claims?['email_verified'] == true;
   }
 
-  ContaQueEntra _contaQueEntra(fb.User u, {required bool emailVerificado}) {
-    final nome = user?.name ?? '';
-    return ContaQueEntra(
-      uid: u.uid,
-      nome: nome.isNotEmpty ? nome : (u.displayName ?? ''),
-      email: u.email ?? user?.email ?? '',
-      emailVerificado: emailVerificado,
-      photoUrl: u.photoURL,
-    );
-  }
+  ContaQueEntra _contaQueEntra(fb.User u, {required bool emailVerificado}) =>
+      contaQueEntraDoLogin(
+        uid: u.uid,
+        nomeDoPerfil: user?.name ?? '',
+        nomeDoLogin: u.displayName,
+        emailDoLogin: u.email,
+        emailDoPerfil: user?.email ?? '',
+        emailVerificado: emailVerificado,
+      );
 
   /// O toque em "Entrar" na loja aberta: cria (ou renova) o cadastro dela.
   /// `null` quando deu certo; senão, a frase para a pessoa.
@@ -508,6 +539,9 @@ class UserManager extends ChangeNotifier {
           conta: current,
           staffRef: _staff?.ref,
         ),
+        // A conta que vai ser apagada é a da tela: Auth em outra, para antes
+        // de abrir a janela (revisão da L32).
+        uidEsperado: current.uid,
         lojaAberta: Tenant.storeId,
       );
       switch (d.resultado) {
@@ -594,6 +628,8 @@ class UserManager extends ChangeNotifier {
   Future<app.User?> _loadCurrentUser({fb.User? firebaseUser}) async {
     final fb.User? currentUser = firebaseUser ?? auth.currentUser;
     if (currentUser == null) return null;
+    final restaurando = firebaseUser == null;
+    final vez = _vezDoLogin;
 
     // L32: conta só Google sem o aceite (página recarregada no meio dele)
     // sai antes de qualquer gravação (assumir loja, visita, cadastro). Se não
@@ -605,7 +641,18 @@ class UserManager extends ChangeNotifier {
     );
     if (auth.currentUser?.uid != currentUser.uid) return null;
     if (situacao == SituacaoDaSessao.sair) {
-      await auth.signOut();
+      // Só a restauração desfaz a sessão, e só se nenhum login começou
+      // enquanto ela conferia (o login com Google em andamento tem o mesmo
+      // uid e ainda não gravou o aceite). No login, quem decide é
+      // _depoisDoLogin.
+      if (restaurando &&
+          restauracaoPodeSair(
+            vezNoInicio: vez,
+            vezAgora: _vezDoLogin,
+            loginEmAndamento: _loading,
+          )) {
+        await auth.signOut();
+      }
       return null;
     }
     if (situacao == SituacaoDaSessao.naoSei) return null;

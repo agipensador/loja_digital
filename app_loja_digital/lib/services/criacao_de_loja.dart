@@ -136,6 +136,11 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
   late final g.AutenticacaoGoogle _google;
   late final g.PerfilDaConta _perfil;
 
+  /// Cada login muda a vez; [contaAtual] só desfaz a sessão se nenhum login
+  /// começou enquanto conferia (revisão da L32).
+  int _vezDoLogin = 0;
+  int _loginsEmAndamento = 0;
+
   ContaDoLojista? _conta(fb.User? u) =>
       u == null
           ? null
@@ -146,6 +151,7 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
 
   @override
   Future<ContaDoLojista?> contaAtual() async {
+    final vez = _vezDoLogin;
     final u = await _auth.authStateChanges().first;
     if (u == null) return null;
     // L32: conta só Google sem o aceite (página recarregada no meio dele)
@@ -157,7 +163,13 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
       perfil: _perfil,
     );
     if (situacao == g.SituacaoDaSessao.sair) {
-      await _auth.signOut();
+      if (g.restauracaoPodeSair(
+        vezNoInicio: vez,
+        vezAgora: _vezDoLogin,
+        loginEmAndamento: _loginsEmAndamento > 0,
+      )) {
+        await _auth.signOut();
+      }
       return null;
     }
     if (situacao == g.SituacaoDaSessao.naoSei) return null;
@@ -171,11 +183,18 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
   Future<ContaDoLojista?> entrarComGoogle({
     required Future<bool> Function() pedirAceite,
   }) async {
-    final d = await g.entrarComGoogle(
-      auth: _google,
-      perfil: _perfil,
-      pedirAceite: pedirAceite,
-    );
+    _vezDoLogin++;
+    _loginsEmAndamento++;
+    final g.DesfechoDoGoogle d;
+    try {
+      d = await g.entrarComGoogle(
+        auth: _google,
+        perfil: _perfil,
+        pedirAceite: pedirAceite,
+      );
+    } finally {
+      _loginsEmAndamento--;
+    }
     switch (d.resultado) {
       case g.ResultadoDoGoogle.entrou:
         return _conta(_auth.currentUser);
@@ -196,6 +215,7 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
     required String email,
     required String senha,
   }) => _comFalhaDoLogin(() async {
+    _vezDoLogin++;
     final r = await _auth.createUserWithEmailAndPassword(
       email: email.trim(),
       password: senha,
@@ -229,6 +249,7 @@ class FirebaseCriacaoDeLoja implements CriacaoDeLoja {
     required String email,
     required String senha,
   }) => _comFalhaDoLogin(() async {
+    _vezDoLogin++;
     final r = await _auth.signInWithEmailAndPassword(
       email: email.trim(),
       password: senha,

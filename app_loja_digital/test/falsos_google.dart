@@ -41,12 +41,19 @@ class AuthGoogleFalsa implements AutenticacaoGoogle {
   }
 
   @override
-  Future<void> reautenticar() async {
+  Future<void> reautenticar(String uidEsperado) async {
     chamadas.add('reautenticar');
+    if (uidAtual != uidEsperado) throw const FalhaDoGoogle('user-mismatch');
     if (falhaAoReautenticar != null) {
       throw FalhaDoGoogle(falhaAoReautenticar!);
     }
   }
+
+  /// A conta no Auth agora (padrão: a da janela).
+  String? uidNoAuth;
+
+  @override
+  String? get uidAtual => uidNoAuth ?? conta.uid;
 
   @override
   Future<void> renovarToken() async => chamadas.add('renovarToken');
