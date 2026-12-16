@@ -11,6 +11,15 @@ const String kPixMethod = 'pix';
 /// "Formas de pagamento". Liga junto com o primeiro pagamento no site.
 const bool kPagamentoNoSite = false;
 
+/// Telas de cartão. Fechadas também pelo endereço (`#/payment_methods`)
+/// enquanto não há pagamento no site.
+const Set<String> rotasDePagamento = {'/payment_methods', '/add_card'};
+
+/// Rota que de fato abre: as de pagamento, com ele desligado, vão para o
+/// início (`/base`, a vitrine).
+String? rotaAberta(String? nome, {bool pagamentoNoSite = kPagamentoNoSite}) =>
+    !pagamentoNoSite && rotasDePagamento.contains(nome) ? '/base' : nome;
+
 class PaymentManager extends ChangeNotifier {
   PaymentManager(this.service);
 

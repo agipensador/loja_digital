@@ -1,6 +1,8 @@
 // L34: a compra termina no WhatsApp da unidade. Divisão por unidade,
 // mensagem e conferência do estoque são funções puras (sem Firebase).
 
+import 'dart:async';
+
 import 'package:app_loja_digital/core/platform_contact.dart';
 import 'package:app_loja_digital/models/address.dart';
 import 'package:app_loja_digital/models/cart_manager.dart';
@@ -8,6 +10,7 @@ import 'package:app_loja_digital/models/cart_product.dart';
 import 'package:app_loja_digital/models/delivery_option.dart';
 import 'package:app_loja_digital/models/delivery_zone.dart';
 import 'package:app_loja_digital/models/item_size.dart';
+import 'package:app_loja_digital/models/payment_manager.dart';
 import 'package:app_loja_digital/models/pedido_whatsapp.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/store.dart';
@@ -461,4 +464,222 @@ void main() {
       expect(chaveDoCarrinho(a), chaveDoCarrinho([item(linha, 'Azul-céu')]));
     });
   });
+
+  group('revisão da L34', () {
+    test('zeros à frente saem antes de contar (0 do DDD e de operadora)', () {
+      expect(numeroDoWhatsapp('(051) 99999-8888'), '5551999998888');
+      expect(numeroDoWhatsapp('0 51 3333-4444'), '555133334444');
+      expect(numeroDoWhatsapp('000 9999-8888'), isNull);
+    });
+
+    test('com "+" e outro país vai como está, sem ganhar 55', () {
+      expect(numeroDoWhatsapp('+1 415 555 1234'), '14155551234');
+      expect(numeroDoWhatsapp('+351 912 345 678'), '351912345678');
+      expect(numeroDoWhatsapp('+1 555'), isNull);
+    });
+
+    test('DDD 55 certo com e sem +55', () {
+      expect(numeroDoWhatsapp('(55) 99999-8888'), '5555999998888');
+      expect(numeroDoWhatsapp('+55 55 99999-8888'), '5555999998888');
+      expect(numeroDoWhatsapp('55 3222-1111'), '555532221111');
+      expect(numeroDoWhatsapp('+55 (55) 3222-1111'), '555532221111');
+    });
+
+    test('o link usa o número pronto (o de fora não ganha 55)', () {
+      final eua = Store(id: 'eua', name: 'EUA', phone: '+1 415 555 1234');
+      final pedido =
+          dividirPorUnidade(
+            itens: [item(linha, 'Azul-céu', loc: 'eua')],
+            unidades: [eua],
+          ).single;
+      expect(
+        linkDoPedido(loja: 'Ju', pedido: pedido),
+        startsWith('https://wa.me/14155551234?text='),
+      );
+    });
+
+    test('duas linhas iguais somam antes de comparar: um aviso só', () {
+      final p = produto('fio', 'Fio', [
+        opcao('Preto', 2, {'centro': 1}),
+      ]);
+      final itens = [item(p, 'Preto'), item(p, 'Preto')];
+      final avisos = conferirEstoque(itens, {'fio': p});
+      expect(avisos, hasLength(1));
+      expect(avisos.single.problema, ProblemaDoItem.semEstoque);
+      expect(avisos.single.texto, 'Fio (Preto): só há 1 (você pediu 2).');
+    });
+
+    test('linhas iguais com preço novo: um aviso de preço só', () {
+      final p = produto('fio', 'Fio', [
+        opcao('Preto', 2, {'centro': 9}),
+      ]);
+      final itens = [item(p, 'Preto'), item(p, 'Preto')];
+      final novo = produto('fio', 'Fio', [
+        opcao('Preto', 3, {'centro': 9}),
+      ]);
+      final avisos = conferirEstoque(itens, {'fio': novo});
+      expect(avisos.single.problema, ProblemaDoItem.precoMudou);
+    });
+
+    test('mesma opção em unidades diferentes não soma', () {
+      final itens = [
+        item(linha, 'Azul-céu', qtd: 3, loc: 'bairro'),
+        item(linha, 'Azul-céu', qtd: 3, loc: 'centro'),
+      ];
+      expect(conferirEstoque(itens, {'linha': linha}), isEmpty);
+    });
+
+    test('motoboy sem estimativa: "a calcular" e não soma no total', () {
+      final u = Store(id: 'centro', name: 'Centro', offersUber: true);
+      final motoboy = DeliveryOption.forLocation(
+        u,
+        null,
+      ).firstWhere((o) => o.method == DeliveryMethods.uber);
+      expect(motoboy.fee, 0);
+      final pedido =
+          dividirPorUnidade(
+            itens: [item(linha, 'Azul-céu')],
+            unidades: [centro],
+            entrega: motoboy,
+            endereco: endereco,
+          ).single;
+      expect(pedido.centavosDaEntrega, 0);
+      final texto = plano(montarMensagem(loja: 'L', pedido: pedido));
+      expect(texto, contains('Entrega: Motoboy (Uber) — a calcular'));
+      expect(texto, contains('Total: R\$ 12,50'));
+      expect(texto, isNot(contains('Grátis')));
+    });
+
+    test('Grátis só quando a loja definiu zero (retirada, Correios 0)', () {
+      expect(rotuloDaEntrega(DeliveryMethods.pickup, 0), 'Grátis');
+      expect(rotuloDaEntrega(DeliveryMethods.correios, 0), 'Grátis');
+      expect(rotuloDaEntrega(DeliveryMethods.uber, 0), textoACalcular);
+      expect(plano(rotuloDaEntrega(DeliveryMethods.uber, 15)), 'R\$ 15,00');
+    });
+
+    test('aviso da unidade sem WhatsApp (texto do Head)', () {
+      final pedido =
+          dividirPorUnidade(
+            itens: [item(linha, 'Azul-céu', loc: 'sem')],
+            unidades: [semNumero],
+          ).single;
+      expect(
+        avisoUnidadeSemWhatsapp('Armarinhos da Ju', pedido),
+        'Armarinhos da Ju (Sem número): esta unidade ainda não tem WhatsApp. '
+        'Estes itens não vão no pedido.',
+      );
+    });
+
+    test('rotas de cartão não abrem com o pagamento desligado', () {
+      expect(kPagamentoNoSite, isFalse);
+      expect(rotaAberta('/payment_methods'), '/base');
+      expect(rotaAberta('/add_card'), '/base');
+      expect(rotaAberta('/cart'), '/cart');
+      expect(rotaAberta(null), isNull);
+      expect(
+        rotaAberta('/payment_methods', pagamentoNoSite: true),
+        '/payment_methods',
+      );
+    });
+  });
+
+  group('pôr no carrinho com rede lenta (revisão da L34)', () {
+    late _LinhasFalsas banco;
+    late CartManager cart;
+    late Product blusa;
+
+    setUp(() async {
+      banco = _LinhasFalsas();
+      cart = CartManager(linhas: banco);
+      cart.trocarConta('ana');
+      await Future<void>.delayed(Duration.zero);
+      blusa = produto('blusa', 'Blusa', [
+        opcao('M', 50, {'centro': 9}),
+      ]);
+      blusa.selectedSize = blusa.findSize('M');
+    });
+
+    test('dois toques seguidos: uma linha só, com quantidade 2', () async {
+      banco.segurar = true;
+      final t1 = cart.addToCart(blusa, locationId: 'centro');
+      final t2 = cart.addToCart(blusa, locationId: 'centro');
+      expect(cart.items, hasLength(1));
+      expect(cart.items.single.quantity, 2);
+      banco.soltar('id1');
+      expect(await t1, isTrue);
+      expect(await t2, isTrue);
+      expect(banco.criadas, 1);
+      expect(banco.quantidades, {'id1': 2});
+      expect(cart.items.single.id, 'id1');
+    });
+
+    test('depois de nascer, o toque grava a quantidade direto', () async {
+      await cart.addToCart(blusa, locationId: 'centro');
+      await cart.addToCart(blusa, locationId: 'centro');
+      expect(banco.criadas, 1);
+      expect(banco.quantidades, {'id1': 2});
+    });
+
+    test('gravação falhou: a linha sai da tela, sem fantasma', () async {
+      banco.falhar = true;
+      final ok = await cart.addToCart(blusa, locationId: 'centro');
+      expect(ok, isFalse);
+      expect(cart.items, isEmpty);
+    });
+
+    test(
+      'tirada do carrinho enquanto nascia: o documento também sai',
+      () async {
+        banco.segurar = true;
+        final t = cart.addToCart(blusa, locationId: 'centro');
+        await cart.decrement(cart.items.single);
+        expect(cart.items, isEmpty);
+        banco.soltar('id1');
+        await t;
+        expect(banco.apagadas, ['id1']);
+      },
+    );
+
+    test('o carrinho da conta é lido pelo mesmo caminho', () async {
+      expect(banco.lidas, ['loja_ju/ana']);
+    });
+  });
+}
+
+class _LinhasFalsas implements LinhasDoCarrinho {
+  bool segurar = false;
+  bool falhar = false;
+  int criadas = 0;
+  final Map<String, int> quantidades = {};
+  final List<String> apagadas = [];
+  final List<String> lidas = [];
+  Completer<String>? _pendente;
+
+  void soltar(String id) => _pendente!.complete(id);
+
+  @override
+  Future<List<CartProduct>> ler(String loja, String uid) async {
+    lidas.add('$loja/$uid');
+    return [];
+  }
+
+  @override
+  Future<String> criar(String loja, String uid, Map<String, dynamic> linha) {
+    if (falhar) return Future.error(Exception('sem rede'));
+    criadas++;
+    if (segurar) return (_pendente = Completer<String>()).future;
+    return Future.value('id$criadas');
+  }
+
+  @override
+  Future<void> mudarQuantidade(
+    String loja,
+    String uid,
+    String id,
+    int qtd,
+  ) async => quantidades[id] = qtd;
+
+  @override
+  Future<void> apagar(String loja, String uid, String id) async =>
+      apagadas.add(id);
 }

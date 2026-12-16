@@ -9,8 +9,50 @@ import 'package:app_loja_digital/services/banco_do_cadastro.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+/// Onde as linhas do carrinho ficam gravadas: `stores/{loja}/customers/
+/// {uid}/cart` no Firestore; um falso nos testes.
+abstract class LinhasDoCarrinho {
+  Future<List<CartProduct>> ler(String loja, String uid);
+
+  /// Grava a linha nova e devolve o id do documento.
+  Future<String> criar(String loja, String uid, Map<String, dynamic> linha);
+  Future<void> mudarQuantidade(String loja, String uid, String id, int qtd);
+  Future<void> apagar(String loja, String uid, String id);
+}
+
+class LinhasNoFirestore implements LinhasDoCarrinho {
+  const LinhasNoFirestore();
+
+  CollectionReference<Map<String, dynamic>> _cart(String loja, String uid) =>
+      colecaoDoCliente(loja, uid, 'cart');
+
+  @override
+  Future<List<CartProduct>> ler(String loja, String uid) async {
+    final snap = await _cart(loja, uid).get();
+    return snap.docs.map((d) => CartProduct.fromDocument(d)).toList();
+  }
+
+  @override
+  Future<String> criar(
+    String loja,
+    String uid,
+    Map<String, dynamic> linha,
+  ) async => (await _cart(loja, uid).add(linha)).id;
+
+  @override
+  Future<void> mudarQuantidade(String loja, String uid, String id, int qtd) =>
+      _cart(loja, uid).doc(id).update({'quantity': qtd});
+
+  @override
+  Future<void> apagar(String loja, String uid, String id) =>
+      _cart(loja, uid).doc(id).delete();
+}
+
 class CartManager extends ChangeNotifier {
-  CartManager();
+  CartManager({LinhasDoCarrinho linhas = const LinhasNoFirestore()})
+    : _linhas = linhas;
+
+  final LinhasDoCarrinho _linhas;
 
   final List<CartProduct> items = [];
 
@@ -49,8 +91,13 @@ class CartManager extends ChangeNotifier {
   /// Só recarrega quando muda a conta ou a loja (L31): o carrinho é de cada
   /// loja, em `stores/{loja}/customers/{uid}/cart`.
   CartManager updateUser(UserManager userManager) {
-    final uid = userManager.user?.id;
-    if (!_conta.trocar(uid, Tenant.storeId)) return this;
+    trocarConta(userManager.user?.id);
+    return this;
+  }
+
+  /// Carrega o carrinho de [uid] nesta loja (ou esvazia, sem conta).
+  void trocarConta(String? uid) {
+    if (!_conta.trocar(uid, Tenant.storeId)) return;
 
     _userId = uid;
     items.clear();
@@ -63,25 +110,16 @@ class CartManager extends ChangeNotifier {
     } else {
       notifyListeners();
     }
-
-    return this;
-  }
-
-  CollectionReference<Map<String, dynamic>> _userCartRef() {
-    if (_userId == null) {
-      throw StateError('Usuário não definido');
-    }
-    return colecaoDoCliente(Tenant.storeId, _userId!, 'cart');
   }
 
   Future<void> _loadCartItems(int vez) async {
     try {
-      final snap = await _userCartRef().get();
+      final lidas = await _linhas.ler(Tenant.storeId, _userId!);
       // Trocou de conta enquanto lia: este carrinho é da anterior.
       if (!_conta.valeAinda(vez)) return;
       items
         ..clear()
-        ..addAll(snap.docs.map((d) => CartProduct.fromDocument(d)).toList());
+        ..addAll(lidas);
       notifyListeners();
     } catch (e) {
       debugPrint('Erro ao carregar o carrinho: $e');
@@ -128,43 +166,68 @@ class CartManager extends ChangeNotifier {
     selectDeliveryOption(null);
   }
 
-  Future<void> addToCart(Product product, {required String locationId}) async {
-    if (_userId == null) {
+  /// Põe o produto no carrinho. A linha nova entra na tela na hora, antes de
+  /// a gravação voltar: um segundo toque (rede lenta) soma nela em vez de
+  /// criar outra igual. Quando o documento nasce, grava a quantidade que a
+  /// linha tem agora (nenhum toque se perde); se a gravação falhar, a linha
+  /// sai da tela (não fica item fantasma) e devolve `false`.
+  Future<bool> addToCart(Product product, {required String locationId}) async {
+    final uid = _userId;
+    if (uid == null) {
       throw StateError('Usuário não logado');
     }
+    final loja = Tenant.storeId;
 
-    try {
-      final existing = items.firstWhere(
-        (p) => p.stackable(product, locationId),
-      );
+    for (final existing in items) {
+      if (!existing.stackable(product, locationId)) continue;
       existing.increment();
       notifyListeners();
-
-      // atualiza no firestore se existir id
+      // Linha ainda nascendo: a quantidade vai quando o documento existir.
       if (existing.id != null) {
-        await _userCartRef().doc(existing.id).update({
-          'quantity': existing.quantity,
-        });
+        await _linhas.mudarQuantidade(
+          loja,
+          uid,
+          existing.id!,
+          existing.quantity,
+        );
       }
+      return true;
+    }
+
+    final vez = _conta.vez;
+    final nova = CartProduct.fromProduct(product, locationId: locationId);
+    items.add(nova);
+    notifyListeners();
+    try {
+      final id = await _linhas.criar(loja, uid, nova.toCartItemMap());
+      if (!_conta.valeAinda(vez)) return false;
+      nova.id = id;
+      if (!items.contains(nova)) {
+        // Tirada do carrinho enquanto nascia: apaga o documento também.
+        await _linhas.apagar(loja, uid, id);
+      } else if (nova.quantity != 1) {
+        await _linhas.mudarQuantidade(loja, uid, id, nova.quantity);
+      }
+      return true;
     } catch (e) {
-      // não encontrou -> cria novo
-      final vez = _conta.vez;
-      final cartProduct = CartProduct.fromProduct(
-        product,
-        locationId: locationId,
-      );
-      final docRef = await _userCartRef().add(cartProduct.toCartItemMap());
-      if (!_conta.valeAinda(vez)) return;
-      cartProduct.id = docRef.id;
-      items.add(cartProduct);
-      notifyListeners();
+      debugPrint('Erro ao pôr no carrinho: $e');
+      if (_conta.valeAinda(vez) && nova.id == null) {
+        items.remove(nova);
+        notifyListeners();
+      }
+      return false;
     }
   }
 
   Future<void> increment(CartProduct cp) async {
     cp.increment();
     if (_userId != null && cp.id != null) {
-      await _userCartRef().doc(cp.id).update({'quantity': cp.quantity});
+      await _linhas.mudarQuantidade(
+        Tenant.storeId,
+        _userId!,
+        cp.id!,
+        cp.quantity,
+      );
     }
     notifyListeners();
   }
@@ -173,12 +236,17 @@ class CartManager extends ChangeNotifier {
     cp.decrement();
     if (cp.quantity <= 0) {
       if (_userId != null && cp.id != null) {
-        await _userCartRef().doc(cp.id).delete();
+        await _linhas.apagar(Tenant.storeId, _userId!, cp.id!);
       }
       items.remove(cp);
     } else {
       if (_userId != null && cp.id != null) {
-        await _userCartRef().doc(cp.id).update({'quantity': cp.quantity});
+        await _linhas.mudarQuantidade(
+          Tenant.storeId,
+          _userId!,
+          cp.id!,
+          cp.quantity,
+        );
       }
     }
     notifyListeners();

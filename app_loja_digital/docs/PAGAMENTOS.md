@@ -118,6 +118,16 @@ Ficha: `_hub/fichas/LOJA-armarinhos-da-ju.md` (textos decididos lá).
   `deliveryChange`; cancelar e devolver estoque pela equipe continua.
 - **Limite:** esse pedido não aparece no painel nem baixa o estoque sozinho;
   a loja lança "Venda no balcão" (decisão do Head, 15/12).
+- **Revisão (16/12):** o estoque confere a soma das linhas iguais (produto,
+  opção, unidade), com um aviso só. Duas unidades e uma sem número: "<loja>
+  (<unidade>): esta unidade ainda não tem WhatsApp. Estes itens não vão no
+  pedido.", e o resumo traz o total de cada pedido que sai ("Total que vai
+  pelo WhatsApp"). Número: zeros da frente saem antes de contar; começando
+  com "+", vai como está (de fora não ganha 55). Motoboy com valor 0 (sem
+  estimativa ou com ela falhando) é "a calcular", na tela e na mensagem, e
+  não soma no total; "Grátis" só para valor zero de outra forma de entrega.
+  As rotas `/payment_methods` e `/add_card` levam ao início enquanto
+  `kPagamentoNoSite` é `false`.
 
 
 ## Pix direto (pagamento combinado com a loja)

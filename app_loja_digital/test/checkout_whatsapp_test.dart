@@ -56,16 +56,22 @@ void _alto(WidgetTester tester) {
 class _Conferencia {
   int vezes = 0;
   final List<Completer<List<AvisoDoItem>>> pendentes = [];
-  Future<List<AvisoDoItem>> Function() responde(List<AvisoDoItem> avisos) =>
+
+  /// Qual conferência (pela ordem, a partir de 0) trocou os produtos.
+  final List<int> aplicadas = [];
+
+  Future<Conferencia> Function() responde(List<AvisoDoItem> avisos) =>
       () async {
-        vezes++;
-        return avisos;
+        final n = vezes++;
+        return Conferencia(avisos, aplicar: () => aplicadas.add(n));
       };
-  Future<List<AvisoDoItem>> espera() {
-    vezes++;
+  Future<Conferencia> espera() {
+    final n = vezes++;
     final c = Completer<List<AvisoDoItem>>();
     pendentes.add(c);
-    return c.future;
+    return c.future.then(
+      (avisos) => Conferencia(avisos, aplicar: () => aplicadas.add(n)),
+    );
   }
 }
 
@@ -75,7 +81,7 @@ Widget _fim({
   bool entregaEscolhida = true,
   bool variasUnidades = false,
   String chave = 'a',
-  required Future<List<AvisoDoItem>> Function() conferir,
+  required Future<Conferencia> Function() conferir,
   required List<String> abertos,
 }) {
   final lista = pedidos ?? [_pedido()];
@@ -98,6 +104,7 @@ Widget _fim({
       diaEscolhido: null,
       onDia: (_) {},
       resumo: ResumoDoPedido(
+        loja: 'Armarinhos da Ju',
         pedidos: lista,
         entregaEscolhida: entregaEscolhida,
       ),
@@ -255,10 +262,10 @@ void main() {
   ) async {
     _alto(tester);
     var vezes = 0;
-    Future<List<AvisoDoItem>> conferir() async {
+    Future<Conferencia> conferir() async {
       vezes++;
       if (vezes == 1) throw TimeoutException('sem rede');
-      return const [];
+      return const Conferencia([]);
     }
 
     await tester.pumpWidget(_fim(conferir: conferir, abertos: []));
@@ -365,6 +372,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('sem estoque'), findsNothing);
     expect(_enviar, findsOneWidget);
+    // Só a conferência da vez troca os produtos do carrinho.
+    expect(conferencia.aplicadas, [1]);
   });
 
   testWidgets('cabe em 360 px de largura, com duas unidades e avisos', (
@@ -401,5 +410,117 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(_enviar, findsWidgets);
+  });
+
+  testWidgets(
+    'duas unidades, uma sem número: o aviso do Head e o total que sai',
+    (tester) async {
+      _alto(tester);
+      final abertos = <String>[];
+      final pedidos = [
+        _pedido(),
+        _pedido(
+          id: 'bairro',
+          nome: 'Bairro',
+          whatsapp: null,
+          itens: const [_agulha],
+          entrega: null,
+        ),
+      ];
+      await tester.pumpWidget(
+        _fim(
+          pedidos: pedidos,
+          variasUnidades: true,
+          conferir: _Conferencia().responde(const []),
+          abertos: abertos,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Armarinhos da Ju (Bairro): esta unidade ainda não tem WhatsApp. '
+          'Estes itens não vão no pedido.',
+        ),
+        findsOneWidget,
+      );
+      expect(_enviar, findsOneWidget);
+      expect(find.text('Pedido Armarinhos da Ju (Bairro)'), findsOneWidget);
+      expect(find.text(ResumoDoPedido.textoNaoVai), findsOneWidget);
+      expect(find.text('Total que vai pelo WhatsApp'), findsOneWidget);
+      // O total é só o do pedido do Centro (2 × 12,50), sem a agulha.
+      expect(find.text(dinheiro(2500)), findsWidgets);
+      expect(find.text(dinheiro(2890)), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'uma unidade só, sem número: só o aviso da ficha, sem o do Head',
+    (tester) async {
+      _alto(tester);
+      await tester.pumpWidget(
+        _fim(
+          pedidos: [_pedido(whatsapp: null)],
+          conferir: _Conferencia().responde(const []),
+          abertos: [],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ainda não tem WhatsApp'), findsNothing);
+      expect(find.text(textoPagamentoDesligado), findsOneWidget);
+      expect(find.text('Total'), findsOneWidget);
+    },
+  );
+
+  testWidgets('conferência certa troca os produtos uma vez', (tester) async {
+    _alto(tester);
+    final conferencia = _Conferencia();
+    await tester.pumpWidget(
+      _fim(conferir: conferencia.responde(const []), abertos: []),
+    );
+    await tester.pumpAndSettle();
+    expect(conferencia.aplicadas, [0]);
+  });
+
+  testWidgets('motoboy sem estimativa: "a calcular", e o total não soma', (
+    tester,
+  ) async {
+    _alto(tester);
+    const motoboy = EntregaDoPedido(
+      metodo: DeliveryMethods.uber,
+      titulo: 'Motoboy (Uber)',
+      valor: 0,
+      endereco: 'Rua A, 10',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CheckoutView(
+          endereco: 'Rua A, 10',
+          opcoes: DeliveryOption.forLocation(
+            Store(
+              id: 'centro',
+              name: 'Centro',
+              offersUber: true,
+              offersPickup: false,
+              offersShipping: false,
+            ),
+            null,
+          ),
+          escolhida: null,
+          onEscolher: (_) {},
+          diaEscolhido: null,
+          onDia: (_) {},
+          resumo: ResumoDoPedido(
+            loja: 'Ju',
+            pedidos: [_pedido(entrega: motoboy)],
+            entregaEscolhida: true,
+          ),
+          fim: const SizedBox(),
+        ),
+      ),
+    );
+    // Opção na lista e linha "Entrega" do resumo.
+    expect(find.text(textoACalcular), findsNWidgets(2));
+    expect(find.text('Grátis'), findsNothing);
+    expect(find.text(dinheiro(2500)), findsNWidgets(2));
   });
 }

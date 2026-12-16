@@ -1,4 +1,3 @@
-import 'package:app_loja_digital/core/platform_contact.dart';
 import 'package:app_loja_digital/helpers/br_format.dart';
 import 'package:app_loja_digital/models/address.dart';
 import 'package:app_loja_digital/models/cart_product.dart';
@@ -48,13 +47,32 @@ String diaCurto(DateTime d) {
   return '${dias[d.weekday - 1]}, $dia/$mes';
 }
 
-/// Número no formato do wa.me, do mesmo jeito que o atendimento acha o da
-/// loja: o telefone da unidade com 10 dígitos ou mais; sem o 55, ganha o 55.
+/// Número no formato do wa.me, como o atendimento acha o da loja: telefone
+/// da unidade com 10 dígitos ou mais, contados sem os zeros da frente (0 do
+/// DDD ou de operadora). Sem "+", DDD + número (até 11 dígitos) ganha o 55.
 /// Curto ou vazio: `null` (a unidade não tem WhatsApp).
 String? numeroDoWhatsapp(String telefone) {
-  final d = Br.digits(telefone);
+  final comPais = telefone.trim().startsWith('+');
+  final d = Br.digits(telefone).replaceFirst(RegExp(r'^0+'), '');
   if (d.length < 10) return null;
+  // Com "+", o código do país já está ali (+55 ou de fora): vai como está.
+  if (comPais) return d;
   return d.length <= 11 ? '55$d' : d;
+}
+
+/// Motoboy sem estimativa (ou cuja estimativa falhou) chega com valor 0: não
+/// é grátis, é "a calcular". O dado de hoje não distingue o zero de verdade
+/// do motoboy, então motoboy com 0 é sempre "a calcular".
+bool entregaACalcular(String metodo, num valor) =>
+    metodo == DeliveryMethods.uber && centavos(valor) <= 0;
+
+const String textoACalcular = 'a calcular';
+
+/// "Grátis", "a calcular" ou o valor, na tela e na mensagem.
+String rotuloDaEntrega(String metodo, num valor) {
+  if (entregaACalcular(metodo, valor)) return textoACalcular;
+  final c = centavos(valor);
+  return c == 0 ? 'Grátis' : dinheiro(c);
 }
 
 class ItemDoPedido {
@@ -93,6 +111,8 @@ class EntregaDoPedido {
   final DateTime? diaPreferido;
 
   bool get retirada => metodo == DeliveryMethods.pickup;
+
+  bool get aCalcular => entregaACalcular(metodo, valor);
 }
 
 /// O pedido que vai para uma unidade: os itens dela e a entrega (ou `null`,
@@ -116,7 +136,10 @@ class PedidoDaUnidade {
 
   int get centavosDosItens =>
       itens.fold(0, (soma, i) => soma + i.centavosDaLinha);
-  int get centavosDaEntrega => entrega == null ? 0 : centavos(entrega!.valor);
+
+  /// Entrega "a calcular" não soma nada no total.
+  int get centavosDaEntrega =>
+      entrega == null || entrega!.aCalcular ? 0 : centavos(entrega!.valor);
   int get centavosTotal => centavosDosItens + centavosDaEntrega;
 }
 
@@ -203,9 +226,6 @@ String _linhaDoItem(ItemDoPedido i) {
       '${dinheiro(i.centavosDaLinha)}$cada';
 }
 
-String _valorDaEntrega(int emCentavos) =>
-    emCentavos == 0 ? 'Grátis' : dinheiro(emCentavos);
-
 /// Mensagem da ficha: saudação, uma linha por item (quantidade, nome,
 /// variante, preço), entrega, total e "Valores a confirmar pela loja."
 String montarMensagem({
@@ -227,9 +247,7 @@ String montarMensagem({
         e.retirada && pedido.unidadeNome.isNotEmpty
             ? 'Retirada na loja (${pedido.unidadeNome})'
             : e.titulo;
-    linhas.add(
-      'Entrega: $titulo — ${_valorDaEntrega(pedido.centavosDaEntrega)}',
-    );
+    linhas.add('Entrega: $titulo — ${rotuloDaEntrega(e.metodo, e.valor)}');
     if (e.endereco != null && e.endereco!.isNotEmpty) {
       linhas.add('Endereço: ${e.endereco}');
     }
@@ -245,7 +263,8 @@ String montarMensagem({
 }
 
 /// Link do WhatsApp da unidade com a mensagem pronta; `null` sem número.
-/// Nunca cai no número da plataforma: o pedido é da loja.
+/// Nunca cai no número da plataforma: o pedido é da loja. O número já vem
+/// pronto de [numeroDoWhatsapp] e não ganha 55 de novo (o de fora fica).
 String? linkDoPedido({
   required String loja,
   required PedidoDaUnidade pedido,
@@ -253,11 +272,18 @@ String? linkDoPedido({
 }) {
   final numero = pedido.whatsapp;
   if (numero == null) return null;
-  return PlatformContact.waLink(
-    numero,
-    montarMensagem(loja: loja, pedido: pedido, variasUnidades: variasUnidades),
+  final texto = montarMensagem(
+    loja: loja,
+    pedido: pedido,
+    variasUnidades: variasUnidades,
   );
+  return 'https://wa.me/$numero?text=${Uri.encodeComponent(texto)}';
 }
+
+/// Pedido com mais de uma unidade em que esta não tem número (texto do Head).
+String avisoUnidadeSemWhatsapp(String loja, PedidoDaUnidade pedido) =>
+    '${nomeParaOPedido(loja, pedido, true)}: esta unidade ainda não tem '
+    'WhatsApp. Estes itens não vão no pedido.';
 
 // ---------------------------------------------------------------------------
 // Conferência do estoque antes de liberar o envio
@@ -307,13 +333,24 @@ class AvisoDoItem {
 }
 
 /// Compara o carrinho com os produtos relidos agora ([lidos], por id; `null`
-/// = não existe mais). Não altera nada: quem chama troca os produtos depois.
+/// = não existe mais). Linhas do mesmo produto, opção e unidade somam as
+/// quantidades antes de comparar com o estoque, e dão um aviso só. Não
+/// altera nada: quem chama troca os produtos depois.
 List<AvisoDoItem> conferirEstoque(
   List<CartProduct> itens,
   Map<String, Product?> lidos,
 ) {
-  final avisos = <AvisoDoItem>[];
+  final grupos = <String, List<CartProduct>>{};
   for (final cp in itens) {
+    grupos
+        .putIfAbsent('${cp.productId}|${cp.size}|${cp.locationId}', () => [])
+        .add(cp);
+  }
+
+  final avisos = <AvisoDoItem>[];
+  for (final linhas in grupos.values) {
+    final cp = linhas.first;
+    final quantidade = linhas.fold(0, (s, l) => s + l.quantity);
     final agora = lidos[cp.productId];
     final nome = agora?.name ?? cp.product?.name ?? '';
     if (agora == null || agora.deleted) {
@@ -338,13 +375,13 @@ List<AvisoDoItem> conferirEstoque(
       continue;
     }
     final disponivel = opcao.stockAt(cp.locationId);
-    if (disponivel < cp.quantity) {
+    if (disponivel < quantidade) {
       avisos.add(
         AvisoDoItem(
           nome: nome,
           variante: cp.size,
           problema: ProblemaDoItem.semEstoque,
-          pedido: cp.quantity,
+          pedido: quantidade,
           disponivel: disponivel,
         ),
       );
@@ -363,6 +400,16 @@ List<AvisoDoItem> conferirEstoque(
     }
   }
   return avisos;
+}
+
+/// Resultado de uma conferência: os avisos e como passar o carrinho para os
+/// produtos relidos. A tela só chama [aplicar] se esta ainda é a conferência
+/// da vez (resposta atrasada não troca os produtos do carrinho).
+class Conferencia {
+  const Conferencia(this.avisos, {this.aplicar});
+
+  final List<AvisoDoItem> avisos;
+  final void Function()? aplicar;
 }
 
 /// Muda quando o carrinho muda (item, opção, unidade ou quantidade): a tela

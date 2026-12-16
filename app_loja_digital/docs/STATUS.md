@@ -48,6 +48,17 @@
   "Venda no balcão" (Head, 15/12). Testes: 317 do Flutter (eram 281) e 115
   das regras no emulador (eram 105). **Nada publicado**: as regras sobem
   junto com o app.
+- **Revisão (16/12):** linhas iguais (produto, opção, unidade) somam antes de
+  conferir o estoque, com um aviso só; dois toques seguidos em "Adicionar ao
+  carrinho" com rede lenta somam na linha que está nascendo (gravação que
+  falha tira a linha da tela; o carrinho grava por `LinhasDoCarrinho`).
+  Duas unidades com uma sem número: "<loja> (<unidade>): esta unidade ainda
+  não tem WhatsApp. Estes itens não vão no pedido.", e o resumo mostra o
+  total de cada pedido que sai. Só a conferência da vez troca os produtos do
+  carrinho. WhatsApp: zeros da frente saem antes de contar; com "+" vai como
+  está (de fora não ganha 55). Motoboy com valor 0 é "a calcular" (tela e
+  mensagem) e não soma no total. `/payment_methods` e `/add_card` vão para o
+  início com o pagamento desligado.
 
 ### Rodada 2026-12-15 — entrar com Google no site (tarefa L32, Opus)
 - **"Entrar com Google"** no login, no cadastro e em "Criar minha loja",

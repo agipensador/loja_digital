@@ -3,7 +3,6 @@ import 'package:app_loja_digital/models/cart_manager.dart';
 import 'package:app_loja_digital/models/delivery_option.dart';
 import 'package:app_loja_digital/models/delivery_zones_manager.dart';
 import 'package:app_loja_digital/models/pedido_whatsapp.dart';
-import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/store.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
@@ -103,16 +102,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  /// Relê os produtos, compara com o carrinho e passa a usar o preço atual.
-  Future<List<AvisoDoItem>> _conferir() async {
+  /// Relê os produtos e compara com o carrinho. Passar a usar o preço atual
+  /// fica no `aplicar`, que o FimDaCompra só chama se esta conferência
+  /// ainda é a da vez.
+  Future<Conferencia> _conferir() async {
     final cart = context.read<CartManager>();
     final itens = List.of(cart.items);
     final lidos = await widget.lerProdutos({
       for (final cp in itens) cp.productId,
     });
-    final avisos = conferirEstoque(itens, lidos);
-    if (mounted) cart.atualizarProdutos(lidos);
-    return avisos;
+    return Conferencia(
+      conferirEstoque(itens, lidos),
+      aplicar: () => cart.atualizarProdutos(lidos),
+    );
   }
 
   @override
@@ -140,6 +142,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       diaEscolhido: cart.selectedDeliveryDate,
       onDia: cart.setSelectedDeliveryDate,
       resumo: ResumoDoPedido(
+        loja: loja,
         pedidos: pedidos,
         entregaEscolhida: cart.isDeliveryChosen,
       ),
@@ -296,7 +299,7 @@ class _OptionTile extends StatelessWidget {
       ),
       subtitle: Text(option.detail),
       trailing: Text(
-        option.fee == 0 ? 'Grátis' : Plan.money(option.fee),
+        rotuloDaEntrega(option.method, option.fee),
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
     );

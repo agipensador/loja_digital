@@ -4,21 +4,37 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 /// Itens, entrega e total da tela de entrega (L34). Sem pagamento no site,
 /// não há taxa da plataforma: itens + entrega = total, igual à mensagem.
+/// Com mais de uma unidade, mostra o total de cada pedido que sai (e qual
+/// não vai, por falta de WhatsApp).
 class ResumoDoPedido extends StatelessWidget {
   const ResumoDoPedido({
     super.key,
+    required this.loja,
     required this.pedidos,
     required this.entregaEscolhida,
   });
 
+  final String loja;
   final List<PedidoDaUnidade> pedidos;
   final bool entregaEscolhida;
 
+  static const String textoNaoVai = 'não vai (sem WhatsApp)';
+
+  String _entrega() {
+    final e = pedidos.isEmpty ? null : pedidos.first.entrega;
+    if (!entregaEscolhida || e == null) return 'Escolha acima';
+    return rotuloDaEntrega(e.metodo, e.valor);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final itens = pedidos.fold(0, (s, p) => s + p.centavosDosItens);
-    final entrega = pedidos.fold(0, (s, p) => s + p.centavosDaEntrega);
     final primary = Theme.of(context).primaryColor;
+    final varios = pedidos.length > 1;
+    final saem = pedidos.where((p) => p.whatsapp != null).toList();
+    // Com várias unidades, o total é o dos pedidos que saem (se algum sai).
+    final contam = varios && saem.isNotEmpty ? saem : pedidos;
+    final total = contam.fold(0, (s, p) => s + p.centavosTotal);
+    final itens = pedidos.fold(0, (s, p) => s + p.centavosDosItens);
 
     Widget linha(String rotulo, String valor, {TextStyle? estilo}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -43,16 +59,19 @@ class ResumoDoPedido extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
             ),
             const SizedBox(height: 8),
-            linha('Itens', dinheiro(itens)),
-            linha(
-              'Entrega',
-              !entregaEscolhida
-                  ? 'Escolha acima'
-                  : entrega == 0
-                  ? 'Grátis'
-                  : dinheiro(entrega),
-            ),
-            if (pedidos.length > 1)
+            if (!varios) ...[
+              linha('Itens', dinheiro(itens)),
+              linha('Entrega', _entrega()),
+            ] else ...[
+              for (final p in pedidos)
+                linha(
+                  'Pedido ${nomeParaOPedido(loja, p, true)}',
+                  p.whatsapp == null ? textoNaoVai : dinheiro(p.centavosTotal),
+                ),
+              linha(
+                'Entrega (${nomeParaOPedido(loja, pedidos.first, true)})',
+                _entrega(),
+              ),
               const Padding(
                 padding: EdgeInsets.only(top: 4),
                 child: Text(
@@ -60,10 +79,13 @@ class ResumoDoPedido extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: Colors.grey),
                 ),
               ),
+            ],
             const Divider(),
             linha(
-              'Total',
-              dinheiro(itens + entrega),
+              varios && saem.isNotEmpty && saem.length < pedidos.length
+                  ? 'Total que vai pelo WhatsApp'
+                  : 'Total',
+              dinheiro(total),
               estilo: TextStyle(
                 color: primary,
                 fontSize: 16,
@@ -109,8 +131,9 @@ class FimDaCompra extends StatefulWidget {
   /// [chaveDoCarrinho]: mudou, confere de novo.
   final String chave;
 
-  /// Relê os produtos e devolve os avisos; erro = sem rede.
-  final Future<List<AvisoDoItem>> Function() conferir;
+  /// Relê os produtos e devolve os avisos; erro = sem rede. O `aplicar` só
+  /// roda se esta ainda é a conferência da vez.
+  final Future<Conferencia> Function() conferir;
   final void Function(String url) abrir;
 
   @override
@@ -147,11 +170,13 @@ class _FimDaCompraState extends State<FimDaCompra> {
 
   Future<void> _rodar(int vez) async {
     try {
-      final avisos = await widget.conferir();
-      // Resposta de uma conferência antiga (o carrinho mudou no meio).
+      final resultado = await widget.conferir();
+      // Resposta de uma conferência antiga (o carrinho mudou no meio): não
+      // mostra os avisos nem troca os produtos do carrinho.
       if (!mounted || vez != _vez) return;
+      resultado.aplicar?.call();
       setState(() {
-        _avisos = avisos;
+        _avisos = resultado.avisos;
         _estado = _Estado.pronto;
       });
     } catch (_) {
@@ -278,7 +303,14 @@ class _FimDaCompraState extends State<FimDaCompra> {
                       ? () => widget.abrir(links[i]!)
                       : null,
             ),
-          ],
+          ] else if (widget.pedidos.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Text(
+                avisoUnidadeSemWhatsapp(widget.loja, widget.pedidos[i]),
+                style: const TextStyle(color: Colors.red),
+              ),
+            ),
       ],
     ];
   }
