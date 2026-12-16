@@ -1,4 +1,5 @@
 import 'package:app_loja_digital/helpers/br_format.dart';
+import 'package:app_loja_digital/models/cadastro_na_loja.dart';
 import 'package:app_loja_digital/models/conexao_a2.dart';
 import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/models/store_account.dart';
@@ -942,6 +943,8 @@ class _UsersTabState extends State<_UsersTab> {
                   final d = docs[i];
                   final data = d.data();
                   final blocked = data['blocked'] == true;
+                  // L31: a conta pode ser cliente de várias lojas.
+                  final lojas = lojasParaApagar(data['lojas'], null);
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor: blocked ? Colors.red.shade100 : null,
@@ -949,7 +952,8 @@ class _UsersTabState extends State<_UsersTab> {
                     ),
                     title: Text('${data['name'] ?? '(sem nome)'}'),
                     subtitle: Text(
-                      '${data['email'] ?? ''} · loja ${data['storeId'] ?? '—'}',
+                      '${data['email'] ?? ''} · lojas: '
+                      '${lojas.isEmpty ? '—' : lojas.join(', ')}',
                     ),
                     trailing: TextButton.icon(
                       icon: Icon(blocked ? Icons.lock_open : Icons.block),

@@ -1,4 +1,14 @@
+import 'package:app_loja_digital/models/user.dart';
 import 'package:flutter/material.dart';
+
+/// Versão da Política (a mesma do aceite gravado no cadastro).
+const String versaoDaPolitica = User.currentTermsVersion;
+
+/// Trecho da ficha `LOJA-armarinhos-da-ju.md` (L31), sem mudar uma palavra.
+const String trechoLoginUnico =
+    'O login é o mesmo em todas as lojas da plataforma. Cada loja só vê quem '
+    'escolheu entrar nela como cliente: o nome, o e-mail e os pedidos feitos '
+    'nela.';
 
 /// terms/privacy: para o CONSUMIDOR (quem compra na loja).
 /// storeTerms: contrato da plataforma com o LOJISTA (planos, taxas, limites).
@@ -22,6 +32,9 @@ class LegalScreen extends StatelessWidget {
         return 'Termos para Lojistas';
     }
   }
+
+  /// O texto do documento (público para o teste conferir o trecho).
+  String get body => _body;
 
   String get _body {
     switch (document) {
@@ -81,7 +94,7 @@ comunicadas no aplicativo.
 ''';
 
 const String _privacyText = '''
-Última atualização: 2026.
+Última atualização: dezembro de 2026 (versão $versaoDaPolitica).
 
 1. Dados coletados
 Coletamos nome, e-mail, endereços de entrega e histórico de pedidos
@@ -98,7 +111,8 @@ terceiros.
 
 4. Armazenamento
 Os dados são armazenados em infraestrutura do Firebase (Google Cloud) com
-controles de acesso restritos à loja onde você possui conta.
+controles de acesso: cada loja vê apenas os dados de quem entrou nela.
+$trechoLoginUnico
 
 5. Seus direitos (LGPD)
 Você pode solicitar acesso, correção ou exclusão dos seus dados pessoais

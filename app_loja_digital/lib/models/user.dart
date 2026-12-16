@@ -7,16 +7,14 @@ class User {
     required this.password,
     required this.confirmPassword,
     required this.id,
-    this.storeId = '',
   });
 
   User.fromDocument(DocumentSnapshot<Map<String, dynamic>> document)
-      : id = document.id,
-        name = (document.data()?['name'] ?? '') as String,
-        email = (document.data()?['email'] ?? '') as String,
-        storeId = (document.data()?['storeId'] ?? '') as String,
-        password = '',
-        confirmPassword = '';
+    : id = document.id,
+      name = (document.data()?['name'] ?? '') as String,
+      email = (document.data()?['email'] ?? '') as String,
+      password = '',
+      confirmPassword = '';
 
   String id;
   String name;
@@ -24,31 +22,25 @@ class User {
   String password;
   String confirmPassword;
 
-  /// Loja onde o usuário se cadastrou — ele pertence somente a ela.
-  String storeId;
+  // L31: a conta não pertence mais a uma loja. Em cada loja a pessoa tem um
+  // cadastro (stores/{id}/customers/{uid}), e `users/{uid}.lojas` lista em
+  // quais entrou (ver models/cadastro_na_loja.dart).
 
   bool admin = false;
 
   /// Versão dos Termos/Política aceita no cadastro (prova de consentimento).
-  static const String currentTermsVersion = '2026-09';
+  /// 2026-12 (L31): a Política diz que o login é o mesmo em todas as lojas.
+  static const String currentTermsVersion = '2026-12';
 
   DocumentReference<Map<String, dynamic>> get firestoreRef =>
       FirebaseFirestore.instance.collection('users').doc(id);
-
-      CollectionReference get cartReference => 
-      firestoreRef.collection('cart');
 
   Future<void> saveData() async {
     await firestoreRef.set(toMap(), SetOptions(merge: true));
   }
 
   Map<String, dynamic> toMap() {
-    return {
-      'name': name,
-      // normalizado para a busca por e-mail na gestão de equipe
-      'email': email.trim().toLowerCase(),
-      'storeId': storeId,
-    };
+    return {'name': name, 'email': email.trim().toLowerCase()};
   }
 
   Future<void> recordTermsAcceptance() async {

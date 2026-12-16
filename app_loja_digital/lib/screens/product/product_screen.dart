@@ -1,3 +1,4 @@
+import 'package:app_loja_digital/common/entrar_na_loja.dart';
 import 'package:app_loja_digital/helpers/br_format.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/common/location_availability.dart';
@@ -35,11 +36,9 @@ class ProductScreen extends StatelessWidget {
                   icon: Icon(fav ? Icons.favorite : Icons.favorite_border),
                   color: fav ? Colors.redAccent : null,
                   tooltip: 'Favoritar',
-                  onPressed: () {
-                    if (!userManager.isLoggedIn) {
-                      Navigator.of(context).pushNamed('/login');
-                      return;
-                    }
+                  onPressed: () async {
+                    // L31: favoritar pede o cadastro nesta loja.
+                    if (!await garantirClienteDaLoja(context)) return;
                     if (product.id != null) favorites.toggle(product.id!);
                   },
                 );
@@ -53,10 +52,9 @@ class ProductScreen extends StatelessWidget {
                   return IconButton(
                     icon: const Icon(Icons.edit),
                     onPressed: () {
-                      Navigator.of(context).pushNamed(
-                        '/edit_product',
-                        arguments: product,
-                      );
+                      Navigator.of(
+                        context,
+                      ).pushNamed('/edit_product', arguments: product);
                     },
                   );
                 }
@@ -85,10 +83,7 @@ class ProductScreen extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       'A partir de',
-                      style: TextStyle(
-                        color: Colors.grey[600],
-                        fontSize: 13,
-                      ),
+                      style: TextStyle(color: Colors.grey[600], fontSize: 13),
                     ),
                   ),
                   Text(
@@ -121,8 +116,7 @@ class ProductScreen extends StatelessWidget {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children:
-                  product.sizes.map((s) => SizeWidget(size: s)).toList(),
+              children: product.sizes.map((s) => SizeWidget(size: s)).toList(),
             ),
             const SizedBox(height: 20),
             if (product.hasStock)
@@ -135,22 +129,27 @@ class ProductScreen extends StatelessWidget {
                         backgroundColor: primaryColor,
                         foregroundColor: Colors.white,
                       ),
-                      onPressed: product.selectedSize != null
-                          ? () {
-                              if (userManager.isLoggedIn) {
+                      onPressed:
+                          product.selectedSize != null
+                              ? () async {
+                                // L31: pôr no carrinho pede o cadastro nesta
+                                // loja (sem login, vai para o login).
+                                if (!await garantirClienteDaLoja(context) ||
+                                    !context.mounted) {
+                                  return;
+                                }
+                                final size = product.selectedSize;
+                                if (size == null) return;
                                 final locationId = context
                                     .read<StoresManager>()
-                                    .fulfillingLocationFor(
-                                        product.selectedSize!);
+                                    .fulfillingLocationFor(size);
                                 context.read<CartManager>().addToCart(
-                                    product,
-                                    locationId: locationId);
+                                  product,
+                                  locationId: locationId,
+                                );
                                 Navigator.of(context).pushNamed('/cart');
-                              } else {
-                                Navigator.of(context).pushNamed('/login');
                               }
-                            }
-                          : null,
+                              : null,
                       child: Text(
                         userManager.isLoggedIn
                             ? 'Adicionar ao Carrinho'
