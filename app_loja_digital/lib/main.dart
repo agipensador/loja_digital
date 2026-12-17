@@ -348,7 +348,9 @@ Route<dynamic> _rota(RouteSettings settings) {
                   : ProdutoPeloEndereco(idDoProduto),
     );
   }
-  switch (settings.name) {
+  // L34: sem pagamento no site, as telas de cartão não abrem nem pelo
+  // endereço (vão para o início).
+  switch (rotaAberta(settings.name)) {
     case '/login':
       return MaterialPageRoute(builder: (_) => LoginScreen());
     case '/signup':

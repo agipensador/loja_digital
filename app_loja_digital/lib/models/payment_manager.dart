@@ -6,6 +6,20 @@ import 'package:flutter/foundation.dart';
 
 const String kPixMethod = 'pix';
 
+/// L34: ainda não há pagamento dentro da loja (o serviço de cartão é falso,
+/// e ninguém deve digitar cartão). Enquanto for `false`, o Perfil esconde
+/// "Formas de pagamento". Liga junto com o primeiro pagamento no site.
+const bool kPagamentoNoSite = false;
+
+/// Telas de cartão. Fechadas também pelo endereço (`#/payment_methods`)
+/// enquanto não há pagamento no site.
+const Set<String> rotasDePagamento = {'/payment_methods', '/add_card'};
+
+/// Rota que de fato abre: as de pagamento, com ele desligado, vão para o
+/// início (`/base`, a vitrine).
+String? rotaAberta(String? nome, {bool pagamentoNoSite = kPagamentoNoSite}) =>
+    !pagamentoNoSite && rotasDePagamento.contains(nome) ? '/base' : nome;
+
 class PaymentManager extends ChangeNotifier {
   PaymentManager(this.service);
 
@@ -88,15 +102,17 @@ class PaymentManager extends ChangeNotifier {
     );
 
     final doc = await _ref().add(card.toMap());
-    cards.add(PaymentCard(
-      id: doc.id,
-      holder: card.holder,
-      last4: card.last4,
-      expMonth: card.expMonth,
-      expYear: card.expYear,
-      brand: card.brand,
-      debit: card.debit,
-    ));
+    cards.add(
+      PaymentCard(
+        id: doc.id,
+        holder: card.holder,
+        last4: card.last4,
+        expMonth: card.expMonth,
+        expYear: card.expYear,
+        brand: card.brand,
+        debit: card.debit,
+      ),
+    );
     selectedMethod = doc.id;
     notifyListeners();
   }

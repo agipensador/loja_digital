@@ -1,28 +1,59 @@
-import 'package:app_loja_digital/models/store.dart';
-import 'package:app_loja_digital/services/shipping_quote_service.dart';
-import 'package:app_loja_digital/helpers/br_format.dart';
-import 'package:app_loja_digital/common/price_card.dart';
+import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/models/cart_manager.dart';
 import 'package:app_loja_digital/models/delivery_option.dart';
 import 'package:app_loja_digital/models/delivery_zones_manager.dart';
-import 'package:app_loja_digital/models/order.dart';
-import 'package:app_loja_digital/models/payment_manager.dart';
-import 'package:app_loja_digital/models/plan.dart';
+import 'package:app_loja_digital/models/pedido_whatsapp.dart';
+import 'package:app_loja_digital/models/product.dart';
+import 'package:app_loja_digital/models/store.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
 import 'package:app_loja_digital/models/tenant_manager.dart';
+import 'package:app_loja_digital/models/theme_manager.dart';
+import 'package:app_loja_digital/screens/checkout/fim_da_compra.dart';
+import 'package:app_loja_digital/services/shipping_quote_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+/// Relê os produtos do carrinho (por id); `null` = não existe mais.
+typedef LerProdutos = Future<Map<String, Product?>> Function(Set<String> ids);
+
+/// Lê do servidor, não do cache: sem rede, falha (e a tela deixa tentar de
+/// novo) em vez de conferir com o estoque velho.
+Future<Map<String, Product?>> lerProdutosDoServidor(Set<String> ids) async {
+  final lidos = <String, Product?>{};
+  await Future.wait(
+    ids.map((id) async {
+      final doc = await Tenant.col(
+        'products',
+      ).doc(id).get(const GetOptions(source: Source.server));
+      lidos[id] = doc.exists ? Product.fromDocument(doc) : null;
+    }),
+  ).timeout(const Duration(seconds: 10));
+  return lidos;
+}
+
+void abrirNoWhatsapp(String url) {
+  launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+}
+
+/// Tela "Entrega" (L34): endereço, forma de receber, resumo e o envio do
+/// pedido pelo WhatsApp da unidade. Não grava pedido, estoque nem contador.
 class CheckoutScreen extends StatefulWidget {
-  const CheckoutScreen({super.key});
+  const CheckoutScreen({
+    super.key,
+    this.lerProdutos = lerProdutosDoServidor,
+    this.abrir = abrirNoWhatsapp,
+  });
+
+  final LerProdutos lerProdutos;
+  final void Function(String url) abrir;
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
-  bool _loading = false;
-
   /// Estimativa do motoboy (distância loja → cliente), por unidade+CEP.
   num? _uberEstimate;
   String? _uberKey;
@@ -37,9 +68,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final cart = context.read<CartManager>();
       final chosen = cart.deliveryOption;
       if (chosen?.method == DeliveryMethods.uber) {
-        cart.selectDeliveryOption(DeliveryOption.forLocation(location, null,
-                uberEstimate: value)
-            .firstWhere((o) => o.method == DeliveryMethods.uber));
+        cart.selectDeliveryOption(
+          DeliveryOption.forLocation(
+            location,
+            null,
+            uberEstimate: value,
+          ).firstWhere((o) => o.method == DeliveryMethods.uber),
+        );
       }
     });
   }
@@ -52,102 +87,107 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final zones = context.watch<DeliveryZonesManager>();
     final address = cart.address;
     if (address == null) return [];
-    final locationId = cart.items.isEmpty
-        ? stores.currentLocationId
-        : cart.items.first.locationId;
+    final locationId =
+        cart.items.isEmpty
+            ? stores.currentLocationId
+            : cart.items.first.locationId;
     final location = stores.locationById(locationId);
     if (location == null) return [];
     final zone = zones.zoneFor(address, stores, locationId: locationId);
     _estimateUber(location, address.zipCode);
-    return DeliveryOption.forLocation(location, zone,
-        uberEstimate: _uberEstimate);
+    return DeliveryOption.forLocation(
+      location,
+      zone,
+      uberEstimate: _uberEstimate,
+    );
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // A taxa da plataforma (e quem paga) vem da configuração da loja.
-    final config = Provider.of<TenantManager>(context).store?.serviceFee;
-    if (config != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) context.read<CartManager>().serviceFeeConfig = config;
-      });
-    }
-  }
-
-  Future<void> _finish(CartManager cartManager) async {
-    // Loja suspensa (mensalidade vencida) não vende.
-    if (!context.read<TenantManager>().canSell) {
-      _snack('Esta loja está temporariamente indisponível.', error: true);
-      return;
-    }
-    if (!cartManager.isDeliveryChosen) {
-      _snack('Escolha como quer receber o pedido');
-      return;
-    }
-    final payment = context.read<PaymentManager>();
-    if (payment.selectedMethod == null) {
-      _snack('Escolha uma forma de pagamento');
-      return;
-    }
-    setState(() => _loading = true);
-    try {
-      final Order order =
-          await cartManager.checkout(paymentMethod: payment.selectedLabel);
-      if (!mounted) return;
-      _showSuccess(order);
-    } on CheckoutException catch (e) {
-      if (mounted) _snack(e.message, error: true);
-    } catch (e) {
-      if (mounted) _snack('Falha ao finalizar: $e', error: true);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  void _snack(String text, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(text),
-      backgroundColor: error ? Colors.red : null,
-    ));
-  }
-
-  void _showSuccess(Order order) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        title: const Text('Pedido realizado!'),
-        content: Text(
-          'Seu pedido ${order.formattedId} foi criado com sucesso.\n'
-          'Total: ${Br.money(order.price)}\n\n'
-          'A loja vai confirmar a entrega e a data. Se ela precisar mudar '
-          'a forma de entrega, você recebe a proposta no pedido.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () {
-              // volta para a base (fecha checkout, entrega e carrinho)
-              Navigator.of(context).popUntil((route) => route.isFirst);
-            },
-            child: const Text('OK'),
-          ),
-        ],
-      ),
+  /// Relê os produtos e compara com o carrinho. Passar a usar o preço atual
+  /// fica no `aplicar`, que o FimDaCompra só chama se esta conferência
+  /// ainda é a da vez.
+  Future<Conferencia> _conferir() async {
+    final cart = context.read<CartManager>();
+    final itens = List.of(cart.items);
+    final lidos = await widget.lerProdutos({
+      for (final cp in itens) cp.productId,
+    });
+    return Conferencia(
+      conferirEstoque(itens, lidos),
+      aplicar: () => cart.atualizarProdutos(lidos),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final cartManager = context.watch<CartManager>();
-    final options = _options(context);
-    final selected = cartManager.deliveryOption;
+    final cart = context.watch<CartManager>();
+    final stores = context.watch<StoresManager>();
+    final tenant = context.watch<TenantManager>();
+    final loja =
+        tenant.store?.name.isNotEmpty == true
+            ? tenant.store!.name
+            : context.watch<ThemeManager>().storeName;
+    final pedidos = dividirPorUnidade(
+      itens: cart.items,
+      unidades: stores.locations,
+      entrega: cart.deliveryOption,
+      endereco: cart.address,
+      diaPreferido: cart.selectedDeliveryDate,
+    );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pagamento'),
-        centerTitle: true,
+    return CheckoutView(
+      endereco: cart.address?.toString(),
+      opcoes: _options(context),
+      escolhida: cart.deliveryOption,
+      onEscolher: cart.selectDeliveryOption,
+      diaEscolhido: cart.selectedDeliveryDate,
+      onDia: cart.setSelectedDeliveryDate,
+      resumo: ResumoDoPedido(
+        loja: loja,
+        pedidos: pedidos,
+        entregaEscolhida: cart.isDeliveryChosen,
       ),
+      fim: FimDaCompra(
+        loja: loja,
+        pedidos: pedidos,
+        variasUnidades: stores.isMultiLocation,
+        podeVender: tenant.canSell,
+        entregaEscolhida: cart.isDeliveryChosen,
+        chave: chaveDoCarrinho(cart.items),
+        conferir: _conferir,
+        abrir: widget.abrir,
+      ),
+    );
+  }
+}
+
+/// O corpo da tela, sem provider nem banco (montado também nos testes).
+class CheckoutView extends StatelessWidget {
+  const CheckoutView({
+    super.key,
+    required this.endereco,
+    required this.opcoes,
+    required this.escolhida,
+    required this.onEscolher,
+    required this.diaEscolhido,
+    required this.onDia,
+    required this.resumo,
+    required this.fim,
+  });
+
+  final String? endereco;
+  final List<DeliveryOption> opcoes;
+  final DeliveryOption? escolhida;
+  final ValueChanged<DeliveryOption> onEscolher;
+  final DateTime? diaEscolhido;
+  final ValueChanged<DateTime> onDia;
+  final Widget resumo;
+  final Widget fim;
+
+  @override
+  Widget build(BuildContext context) {
+    final zona = escolhida?.zone;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Entrega'), centerTitle: true),
       body: ListView(
         children: <Widget>[
           Card(
@@ -157,11 +197,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Text('Seu endereço',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 16)),
+                  const Text(
+                    'Seu endereço',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                  ),
                   const SizedBox(height: 8),
-                  Text(cartManager.address?.toString() ?? '—'),
+                  Text(endereco ?? '—'),
                 ],
               ),
             ),
@@ -175,59 +216,41 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 children: <Widget>[
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: Text('Como você quer receber?',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 16)),
+                    child: Text(
+                      'Como você quer receber?',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                      ),
+                    ),
                   ),
-                  if (options.isEmpty)
+                  if (opcoes.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(16),
-                      child: Text('A loja ainda não configurou formas de '
-                          'entrega para este endereço.'),
+                      child: Text(
+                        'A loja ainda não configurou formas de '
+                        'entrega para este endereço.',
+                      ),
                     ),
-                  for (final option in options)
+                  for (final option in opcoes)
                     _OptionTile(
                       option: option,
-                      selected: selected?.method == option.method,
-                      onTap: () => cartManager.selectDeliveryOption(option),
+                      selected: escolhida?.method == option.method,
+                      onTap: () => onEscolher(option),
                     ),
-                  if (selected?.zone != null) _PreferredDate(cartManager),
+                  if (zona != null)
+                    _PreferredDate(
+                      dates: zona.nextDates(count: 4),
+                      chosen: diaEscolhido,
+                      onDia: onDia,
+                    ),
                 ],
               ),
             ),
           ),
-          Consumer<PaymentManager>(
-            builder: (_, payment, __) {
-              return Card(
-                margin:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: ListTile(
-                  leading: Icon(
-                    payment.selectedMethod == kPixMethod
-                        ? Icons.pix
-                        : Icons.credit_card,
-                    color: Theme.of(context).primaryColor,
-                  ),
-                  title: const Text('Forma de pagamento'),
-                  subtitle: Text(payment.selectedLabel),
-                  trailing: TextButton(
-                    onPressed: () => Navigator.of(context)
-                        .pushNamed('/payment_methods'),
-                    child: const Text('Alterar'),
-                  ),
-                ),
-              );
-            },
-          ),
-          PriceCard(
-            buttonText: 'Finalizar Pedido',
-            onPressed: _loading ? null : () => _finish(cartManager),
-          ),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+          resumo,
+          fim,
+          const SizedBox(height: 16),
         ],
       ),
     );
@@ -235,8 +258,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 }
 
 class _OptionTile extends StatelessWidget {
-  const _OptionTile(
-      {required this.option, required this.selected, required this.onTap});
+  const _OptionTile({
+    required this.option,
+    required this.selected,
+    required this.onTap,
+  });
 
   final DeliveryOption option;
   final bool selected;
@@ -273,7 +299,7 @@ class _OptionTile extends StatelessWidget {
       ),
       subtitle: Text(option.detail),
       trailing: Text(
-        option.fee == 0 ? 'Grátis' : Plan.money(option.fee),
+        rotuloDaEntrega(option.method, option.fee),
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
     );
@@ -283,22 +309,21 @@ class _OptionTile extends StatelessWidget {
 /// Entrega da loja: o cliente indica o dia preferido; a loja confirma a
 /// data final (ou propõe outra) depois.
 class _PreferredDate extends StatelessWidget {
-  const _PreferredDate(this.cartManager);
+  const _PreferredDate({
+    required this.dates,
+    required this.chosen,
+    required this.onDia,
+  });
 
-  final CartManager cartManager;
-
-  static const _weekdays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-
-  String _fmt(DateTime d) => '${_weekdays[d.weekday - 1]}, '
-      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+  final List<DateTime> dates;
+  final DateTime? chosen;
+  final ValueChanged<DateTime> onDia;
 
   bool _same(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
   @override
   Widget build(BuildContext context) {
-    final dates = cartManager.deliveryOption!.zone!.nextDates(count: 4);
-    final chosen = cartManager.selectedDeliveryDate;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Column(
@@ -311,9 +336,9 @@ class _PreferredDate extends StatelessWidget {
             children: <Widget>[
               for (final d in dates)
                 ChoiceChip(
-                  label: Text(_fmt(d)),
-                  selected: chosen != null && _same(chosen, d),
-                  onSelected: (_) => cartManager.setSelectedDeliveryDate(d),
+                  label: Text(diaCurto(d)),
+                  selected: chosen != null && _same(chosen!, d),
+                  onSelected: (_) => onDia(d),
                 ),
             ],
           ),

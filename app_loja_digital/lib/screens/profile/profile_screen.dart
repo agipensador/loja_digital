@@ -1,6 +1,7 @@
 import 'package:app_loja_digital/common/entrar_na_loja.dart';
 import 'package:app_loja_digital/models/cadastro_na_loja.dart';
 import 'package:app_loja_digital/models/entrar_com_google.dart';
+import 'package:app_loja_digital/models/payment_manager.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
@@ -156,14 +157,15 @@ class ProfileScreen extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pushNamed('/addresses'),
               ),
-              ListTile(
-                leading: Icon(Icons.credit_card, color: primaryColor),
-                title: const Text('Formas de pagamento'),
-                subtitle: const Text('Cartões e Pix'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap:
-                    () => Navigator.of(context).pushNamed('/payment_methods'),
-              ),
+              if (kPagamentoNoSite)
+                ListTile(
+                  leading: Icon(Icons.credit_card, color: primaryColor),
+                  title: const Text('Formas de pagamento'),
+                  subtitle: const Text('Cartões e Pix'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap:
+                      () => Navigator.of(context).pushNamed('/payment_methods'),
+                ),
               if (userManager.adminEnabled) ...[
                 const Divider(),
                 const Padding(
