@@ -4,7 +4,7 @@
 > o que já funciona, o que falta e o que só você (Giovanni) precisa fazer.
 > Detalhe técnico completo e checklist por fase: [ARQUITETURA_SAAS.md](ARQUITETURA_SAAS.md).
 
-**Última atualização:** 2026-12-16
+**Última atualização:** 2026-12-17
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
@@ -67,6 +67,41 @@
   (criar a linha ou mudar a quantidade) volta na tela e mostra "Não deu para
   pôr no carrinho. Confira a internet e tente de novo.", também já no
   carrinho. "Enviar pedido pelo WhatsApp" preenchido com a cor da loja.
+
+### Rodada 2026-12-15/16 — a planilha se entende sozinha (tarefa L36, agente)
+- **`CatalogImport`** (`lib/services/catalog_import.dart`), sem tela nova
+  (a tela é a L37):
+  - acha o cabeçalho nas 10 primeiras linhas (título e linha vazia antes
+    não atrapalham), no CSV e no .xlsx;
+  - `result.columns`: um palpite por coluna (`certo`, `provavel`,
+    `nenhum`), pelo nome e pelo conteúdo (dinheiro, inteiro, texto longo,
+    link, número longo = código); `result.mapping` é o mapa em uso, e
+    `parseFile(..., mapping:)` / `parseText(..., mapping:)` relê com o mapa
+    corrigido;
+  - campo novo `codigo` (SKU, código, ref, cód. barras, EAN):
+    `product.codigo` e `product.variantCodes`;
+  - .xlsx: `xlsxSheets` lista as abas, `parseFile(..., sheet:)` lê a
+    escolhida (`result.sheets`, `result.sheet`); fotos coladas sobre as
+    células vão para `product.photos` (bytes, `image/jpeg` ou `image/png`,
+    linha), pela âncora do desenho;
+  - `result.problems`: cada linha que não entrou, com número e motivo (sem
+    preço, preço negativo ou que não é valor, sem nome); as outras entram;
+  - avisos: foto "dentro da célula" (conta e explica como trocar), foto
+    que não é JPG/PNG, foto fora das linhas de produto, arquivo com senha,
+    arquivo quebrado, mais de 2.000 linhas (lê as 2.000 primeiras).
+- Ainda não muda nada para quem usa: a tela de importar segue igual até a
+  L37. Shopify, Nuvemshop, JSON e Google Planilhas leem como antes.
+- Testes: `flutter test test/catalog_formats_test.dart
+  test/catalog_import_test.dart` (xlsx montados por
+  `test/dados/xlsx_teste.dart`).
+- 16/12 (reabertura do revisor): o separador do CSV é o que aparece a mesma
+  quantidade de vezes no maior número de linhas, contado fora das aspas
+  (CSV do Excel em português com descrição "a, b, c" sem aspas segue lido
+  com ";"; empate fica com ";"). Preço só vale se a célula inteira for um
+  valor: "#DIV/0!", "3x de 29,90", "1,2,3" e "sob consulta" viram problema
+  da linha, nunca R$ 0. Foto de produto ignorado entra no aviso.
+- 17/12: conflito com a develop (L34) só neste arquivo; as duas rodadas
+  ficaram. Nada muda no código da L36.
 
 ### Rodada 2026-12-15 — entrar com Google no site (tarefa L32, Opus)
 - **"Entrar com Google"** no login, no cadastro e em "Criar minha loja",
