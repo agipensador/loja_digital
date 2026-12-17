@@ -804,10 +804,10 @@ describe('clientes por loja (L30)', () => {
     await assertFails(setDoc(doc(ana(), 'stores/lojaB/customers/ana/notas/n1'), { x: 1 }));
   });
 
-  // ---- 4) isStoreCustomer olha o cadastro na loja ----
-  test('cliente das duas lojas faz pedido nas duas', async () => {
+  // ---- 4) pedido: desde a L34 ninguém cria pelo app (veja o bloco da L34) ----
+  test('cliente das duas lojas não cria pedido em nenhuma (L34)', async () => {
     for (const loja of ['lojaA', 'lojaB']) {
-      await assertSucceeds(setDoc(doc(db('bia'), `stores/${loja}/orders/novo`), pedido('bia')));
+      await assertFails(setDoc(doc(db('bia'), `stores/${loja}/orders/novo`), pedido('bia')));
     }
   });
 
@@ -855,5 +855,146 @@ describe('clientes por loja (L30)', () => {
     await assertSucceeds(updateDoc(doc(db('bia'), 'users/bia'), { lojas: ['lojaA', 'lojaB'] }));
     await assertFails(setDoc(doc(db('carla'), 'users/carla'), { name: 'C', lojas: 'x' }));
     await assertSucceeds(setDoc(doc(db('carla'), 'users/carla'), { name: 'C', lojas: ['lojaA'] }));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// L34 (16/12): sem pagamento no site, a compra termina no WhatsApp da loja.
+// O cliente não grava pedido, contador nem produto; a equipe continua
+// editando produto e estoque e atendendo pedido; o cliente lê os próprios
+// pedidos e responde à troca de entrega.
+describe('fim da compra pelo WhatsApp (L34)', () => {
+  const semRegra = (fn) => env.withSecurityRulesDisabled((c) => fn(c.firestore()));
+  const pôr = (caminho, dados) => semRegra((f) => setDoc(doc(f, caminho), dados));
+  const tamanhos = (estoque, preco = 10) => [
+    { name: 'M', price: preco, stockByLocation: { principal: estoque } },
+  ];
+  const pedido = (uid, extra = {}) => ({
+    user: uid,
+    locationId: 'principal',
+    status: 1,
+    price: 30,
+    items: [{ pid: 'p1', size: 'M', quantity: 1, price: 10 }],
+    ...extra,
+  });
+  const proposta = (status = 'pending') => ({
+    method: 'entrega_propria',
+    fee: 10,
+    previousMethod: 'correios',
+    previousFee: 20,
+    note: '',
+    status,
+  });
+
+  beforeEach(async () => {
+    // Bia: cliente cadastrada na loja B, com perfil e não bloqueada.
+    await pôr('users/bia', { name: 'Bia', email: 'bia@x.com' });
+    await pôr('stores/lojaB/customers/bia', { name: 'Bia', email: 'bia@x.com' });
+    await pôr('stores/lojaB/products/p1', { name: 'Blusa', sizes: tamanhos(5) });
+    await pôr('stores/lojaB/staff/estoque', { perms: { stock: true }, locationIds: [] });
+    await pôr('stores/lojaB/staff/editor', { perms: { productsEdit: true }, locationIds: [] });
+    await pôr('stores/lojaB/orders/daBia', pedido('bia'));
+    await pôr('stores/lojaB/orders/daBiaTroca', pedido('bia', { deliveryChange: proposta() }));
+  });
+
+  // ---- pedido ----
+  test('cliente cadastrada não cria pedido, nem em nome próprio', async () => {
+    await assertFails(setDoc(doc(db('bia'), 'stores/lojaB/orders/novo'), pedido('bia')));
+    await assertFails(setDoc(doc(db('bia'), 'stores/lojaB/orders/99'), pedido('bia')));
+  });
+
+  test('ninguém cria pedido pelo app: dona, funcionária, painel ou visitante', async () => {
+    for (const quem of ['donaB', 'func1', 'admin', null]) {
+      await assertFails(setDoc(doc(db(quem), 'stores/lojaB/orders/novo'), pedido('bia')));
+    }
+  });
+
+  test('cliente lê os próprios pedidos e não o de outra pessoa', async () => {
+    await assertSucceeds(getDoc(doc(db('bia'), 'stores/lojaB/orders/daBia')));
+    await assertFails(getDoc(doc(db('bia'), 'stores/lojaB/orders/o1')));
+    await assertSucceeds(
+      getDocs(query(collection(db('bia'), 'stores/lojaB/orders'), where('user', '==', 'bia'))),
+    );
+    await assertFails(getDocs(collection(db('bia'), 'stores/lojaB/orders')));
+  });
+
+  test('cliente responde à troca de entrega (só o status)', async () => {
+    const ref = doc(db('bia'), 'stores/lojaB/orders/daBiaTroca');
+    await assertFails(updateDoc(ref, { 'deliveryChange.status': 'accepted', price: 1 }));
+    await assertFails(updateDoc(ref, { 'deliveryChange.fee': 0 }));
+    await assertFails(updateDoc(ref, { status: 3 }));
+    await assertSucceeds(updateDoc(ref, { 'deliveryChange.status': 'accepted' }));
+    // Já respondida: não muda de novo.
+    await assertFails(updateDoc(ref, { 'deliveryChange.status': 'rejected' }));
+  });
+
+  test('cliente não mexe em pedido sem proposta pendente', async () => {
+    await assertFails(
+      updateDoc(doc(db('bia'), 'stores/lojaB/orders/daBia'), { status: 0 }),
+    );
+  });
+
+  test('a equipe atende o pedido (status) e a dona cancela devolvendo o estoque', async () => {
+    await assertSucceeds(
+      updateDoc(doc(db('func1'), 'stores/lojaB/orders/daBia'), { status: 2 }),
+    );
+    // Order.cancel: status 0 e o estoque volta ao produto.
+    await assertSucceeds(updateDoc(doc(db('donaB'), 'stores/lojaB/orders/daBia'), { status: 0 }));
+    await assertSucceeds(
+      updateDoc(doc(db('donaB'), 'stores/lojaB/products/p1'), {
+        sizes: tamanhos(6),
+        updatedAt: 1,
+      }),
+    );
+  });
+
+  // ---- contador ----
+  test('cliente não lê nem escreve contador', async () => {
+    const ref = doc(db('bia'), 'stores/lojaB/counters/ordercounter');
+    await assertFails(getDoc(ref));
+    await assertFails(setDoc(ref, { current: 1 }));
+    await assertFails(getDoc(doc(db('bia'), 'stores/lojaB/counters/orders')));
+    await assertFails(updateDoc(doc(db('bia'), 'stores/lojaB/counters/orders'), { next: 2 }));
+  });
+
+  test('a equipe lê e escreve o contador; outra loja e o visitante não', async () => {
+    await assertSucceeds(getDoc(doc(db('donaB'), 'stores/lojaB/counters/orders')));
+    await assertSucceeds(setDoc(doc(db('func1'), 'stores/lojaB/counters/orders'), { next: 2 }));
+    await assertFails(setDoc(doc(db('donaA'), 'stores/lojaB/counters/orders'), { next: 3 }));
+    await assertFails(getDoc(doc(db(null), 'stores/lojaB/counters/orders')));
+  });
+
+  // ---- produto ----
+  test('cliente não altera `sizes` (estoque) nem o preço', async () => {
+    const ref = doc(db('bia'), 'stores/lojaB/products/p1');
+    await assertFails(updateDoc(ref, { sizes: tamanhos(4), updatedAt: 1 }));
+    await assertFails(updateDoc(ref, { sizes: tamanhos(4) }));
+    await assertFails(updateDoc(ref, { sizes: tamanhos(5, 0.01), updatedAt: 1 }));
+    await assertFails(updateDoc(ref, { name: 'Grátis' }));
+    await assertFails(setDoc(doc(db('bia'), 'stores/lojaB/products/novo'), { name: 'X', sizes: [] }));
+    // Controle: ela lê o produto (catálogo é público).
+    await assertSucceeds(getDoc(ref));
+  });
+
+  test('a equipe edita produto e estoque', async () => {
+    await assertSucceeds(
+      updateDoc(doc(db('estoque'), 'stores/lojaB/products/p1'), {
+        sizes: tamanhos(9),
+        updatedAt: 2,
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(db('editor'), 'stores/lojaB/products/p1'), {
+        name: 'Blusa nova',
+        sizes: tamanhos(9, 12.5),
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(db('donaB'), 'stores/lojaB/products/p1'), { sizes: tamanhos(1, 11) }),
+    );
+    // Quem só atende pedido não mexe no estoque.
+    await assertFails(
+      updateDoc(doc(db('func1'), 'stores/lojaB/products/p1'), { sizes: tamanhos(0) }),
+    );
   });
 });

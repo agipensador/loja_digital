@@ -5,9 +5,9 @@ rules_version = '2';
 // funcionários (`staff/{uid}`) com permissões por toggle e vínculo a
 // unidades físicas (`locationIds`, vazio = todas). Ver docs/ARQUITETURA_SAAS.md.
 //
-// NOTA DE FASE: enquanto o checkout roda no app (até as Cloud Functions do
-// Mercado Pago entrarem), o cliente ainda precisa baixar estoque e usar o
-// contador. Quando `createCheckout` estiver no ar, essas permissões saem.
+// L34 (16/12): sem pagamento no site, a compra termina no WhatsApp da loja.
+// O cliente não grava produto, pedido nem contador: o pedido no banco nasce
+// só pelo servidor (Pix, L22) ou pela equipe.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -78,14 +78,6 @@ service cloud.firestore {
     function notBlocked() {
       return exists(userPath()) &&
         get(userPath()).data.get('blocked', false) != true;
-    }
-
-    // L30: cliente é quem tem cadastro na loja (stores/{id}/customers/{uid});
-    // a mesma conta pode ser cliente de várias lojas. Bloqueado não conta.
-    function isStoreCustomer(storeId) {
-      return signedIn() &&
-        exists(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.auth.uid)) &&
-        notBlocked();
     }
 
     function changed() {
@@ -262,10 +254,7 @@ service cloud.firestore {
           (hasPerm(storeId, 'productsDelete') &&
            changed().hasOnly(['deleted', 'updatedAt'])) ||
           (hasPerm(storeId, 'stock') &&
-           changed().hasOnly(['sizes', 'lowStockThreshold', 'updatedAt'])) ||
-          // TODO(Fase B): sai quando o checkout virar Cloud Function.
-          (isStoreCustomer(storeId) && storeActive(storeId) &&
-           changed().hasOnly(['sizes', 'updatedAt']));
+           changed().hasOnly(['sizes', 'lowStockThreshold', 'updatedAt']));
       }
 
       // ---- Seções da home ----
@@ -343,9 +332,9 @@ service cloud.firestore {
         allow read: if (signedIn() && resource.data.user == request.auth.uid) ||
           (hasPerm(storeId, 'orders') &&
            worksAt(storeId, resource.data.get('locationId', 'principal')));
-        // Só a loja ativa vende, e o pedido nasce em nome do próprio cliente.
-        allow create: if isStoreCustomer(storeId) && storeActive(storeId) &&
-          request.resource.data.user == request.auth.uid;
+        // L34: ninguém cria pedido pelo app. Sem pagamento no site, a compra
+        // vai pelo WhatsApp; o pedido pago nasce pelo servidor (Admin SDK).
+        allow create: if false;
         allow update: if (hasPerm(storeId, 'orders') &&
             worksAt(storeId, resource.data.get('locationId', 'principal'))) ||
           // Cliente só responde à proposta de troca de entrega da loja.
@@ -360,10 +349,9 @@ service cloud.firestore {
         allow delete: if isSuperAdmin();
       }
 
-      // ---- Contador de pedidos (transação do checkout) ----
+      // ---- Contadores da loja: só a equipe (L34: o cliente não escreve) ----
       match /counters/{counterId} {
-        allow read, write: if isTeam(storeId) ||
-          (isStoreCustomer(storeId) && storeActive(storeId));
+        allow read, write: if isTeam(storeId);
       }
     }
 

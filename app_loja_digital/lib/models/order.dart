@@ -1,6 +1,4 @@
 import 'package:app_loja_digital/core/tenant.dart';
-import 'package:app_loja_digital/models/cart_manager.dart';
-import 'package:app_loja_digital/models/cart_product.dart';
 import 'package:app_loja_digital/models/item_size.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -31,13 +29,13 @@ class DeliveryChange {
   });
 
   DeliveryChange.fromMap(Map<String, dynamic> map)
-      : method = (map['method'] ?? '') as String,
-        fee = (map['fee'] ?? 0) as num,
-        previousMethod = (map['previousMethod'] ?? '') as String,
-        previousFee = (map['previousFee'] ?? 0) as num,
-        note = (map['note'] ?? '') as String,
-        status = (map['status'] ?? 'pending') as String,
-        requestedAt = map['requestedAt'] as Timestamp?;
+    : method = (map['method'] ?? '') as String,
+      fee = (map['fee'] ?? 0) as num,
+      previousMethod = (map['previousMethod'] ?? '') as String,
+      previousFee = (map['previousFee'] ?? 0) as num,
+      note = (map['note'] ?? '') as String,
+      status = (map['status'] ?? 'pending') as String,
+      requestedAt = map['requestedAt'] as Timestamp?;
 
   final String method;
   final num fee;
@@ -55,14 +53,14 @@ class DeliveryChange {
   num get difference => fee - previousFee;
 
   Map<String, dynamic> toMap() => {
-        'method': method,
-        'fee': fee,
-        'previousMethod': previousMethod,
-        'previousFee': previousFee,
-        'note': note,
-        'status': status,
-        'requestedAt': requestedAt ?? Timestamp.now(),
-      };
+    'method': method,
+    'fee': fee,
+    'previousMethod': previousMethod,
+    'previousFee': previousFee,
+    'note': note,
+    'status': status,
+    'requestedAt': requestedAt ?? Timestamp.now(),
+  };
 }
 
 /// Ajuste de valor depois de uma troca de entrega aceita.
@@ -70,12 +68,16 @@ class DeliveryChange {
 /// Com o Mercado Pago ligado, a devolução vira estorno parcial automático
 /// (cartão ou Pix); até lá a loja devolve e marca como feito.
 class OrderAdjustment {
-  OrderAdjustment({required this.amount, this.status = 'pending', this.how = ''});
+  OrderAdjustment({
+    required this.amount,
+    this.status = 'pending',
+    this.how = '',
+  });
 
   OrderAdjustment.fromMap(Map<String, dynamic> map)
-      : amount = (map['amount'] ?? 0) as num,
-        status = (map['status'] ?? 'pending') as String,
-        how = (map['how'] ?? '') as String;
+    : amount = (map['amount'] ?? 0) as num,
+      status = (map['status'] ?? 'pending') as String,
+      how = (map['how'] ?? '') as String;
 
   final num amount;
   String status; // pending | done
@@ -83,8 +85,11 @@ class OrderAdjustment {
 
   bool get isRefund => amount > 0;
 
-  Map<String, dynamic> toMap() =>
-      {'amount': amount, 'status': status, 'how': how};
+  Map<String, dynamic> toMap() => {
+    'amount': amount,
+    'status': status,
+    'how': how,
+  };
 }
 
 /// Dados de envio/entrega do pedido — responsabilidade da loja.
@@ -103,14 +108,14 @@ class OrderShipping {
   });
 
   OrderShipping.fromMap(Map<String, dynamic> map)
-      : method = (map['method'] ?? '') as String,
-        carrier = (map['carrier'] ?? '') as String,
-        trackingCode = (map['trackingCode'] ?? '') as String,
-        trackingUrl = (map['trackingUrl'] ?? '') as String,
-        shippedAt = map['shippedAt'] as Timestamp?,
-        scheduledDate = map['scheduledDate'] as Timestamp?,
-        preferredDate = map['preferredDate'] as Timestamp?,
-        zoneId = (map['zoneId'] ?? '') as String;
+    : method = (map['method'] ?? '') as String,
+      carrier = (map['carrier'] ?? '') as String,
+      trackingCode = (map['trackingCode'] ?? '') as String,
+      trackingUrl = (map['trackingUrl'] ?? '') as String,
+      shippedAt = map['shippedAt'] as Timestamp?,
+      scheduledDate = map['scheduledDate'] as Timestamp?,
+      preferredDate = map['preferredDate'] as Timestamp?,
+      zoneId = (map['zoneId'] ?? '') as String;
 
   static const Map<String, String> methods = {
     'entrega_propria': 'Entrega da loja',
@@ -182,31 +187,14 @@ class OrderShipping {
 }
 
 class Order {
-  Order.fromCartManager(CartManager cartManager) {
-    items = List.from(cartManager.items);
-    productsPrice = roundMoney(cartManager.productsPrice);
-    deliveryPrice = roundMoney(cartManager.deliveryPrice);
-    serviceFee = roundMoney(cartManager.serviceFee);
-    platformFee = roundMoney(cartManager.platformFee);
-    price = roundMoney(cartManager.totalPrice);
-    userId = cartManager.userId!;
-    address = cartManager.address!.toMap();
-    locationId = items.isEmpty ? kDefaultLocationId : items.first.locationId;
-    final option = cartManager.deliveryOption;
-    final preferred = cartManager.selectedDeliveryDate;
-    shipping = OrderShipping(
-      method: option?.method ?? '',
-      zoneId: option?.zone?.id ?? '',
-      preferredDate: preferred == null ? null : Timestamp.fromDate(preferred),
-    );
-  }
-
   Order.fromDocument(DocumentSnapshot<Map<String, dynamic>> doc) {
     orderId = doc.id;
     final data = doc.data() ?? <String, dynamic>{};
     itemsData = List<Map<String, dynamic>>.from(
-        (data['items'] as List<dynamic>? ?? [])
-            .map((e) => Map<String, dynamic>.from(e as Map)));
+      (data['items'] as List<dynamic>? ?? []).map(
+        (e) => Map<String, dynamic>.from(e as Map),
+      ),
+    );
     price = (data['price'] ?? 0) as num;
     productsPrice = (data['productsPrice'] ?? 0) as num;
     deliveryPrice = (data['deliveryPrice'] ?? 0) as num;
@@ -219,26 +207,29 @@ class Order {
     locationId = (data['locationId'] ?? kDefaultLocationId) as String;
     status = Status.values[(data['status'] ?? 0) as int];
     shipping = OrderShipping.fromMap(
-        Map<String, dynamic>.from(data['shipping'] as Map? ?? {}));
+      Map<String, dynamic>.from(data['shipping'] as Map? ?? {}),
+    );
     final change = data['deliveryChange'] as Map?;
-    deliveryChange = change == null
-        ? null
-        : DeliveryChange.fromMap(Map<String, dynamic>.from(change));
+    deliveryChange =
+        change == null
+            ? null
+            : DeliveryChange.fromMap(Map<String, dynamic>.from(change));
     final adj = data['adjustment'] as Map?;
-    adjustment = adj == null
-        ? null
-        : OrderAdjustment.fromMap(Map<String, dynamic>.from(adj));
+    adjustment =
+        adj == null
+            ? null
+            : OrderAdjustment.fromMap(Map<String, dynamic>.from(adj));
   }
 
   DocumentReference<Map<String, dynamic>> get firestoreRef =>
       Tenant.col('orders').doc(orderId);
 
   late String orderId;
-  List<CartProduct> items = [];
   List<Map<String, dynamic>> itemsData = [];
   late num price; // total (produtos + entrega + taxa de serviço)
   num productsPrice = 0;
   num deliveryPrice = 0;
+
   /// Parte da taxa da plataforma paga pelo cliente (0 se a loja absorve).
   num serviceFee = 0;
 
@@ -257,24 +248,6 @@ class Order {
   DeliveryChange? deliveryChange;
   OrderAdjustment? adjustment;
 
-  Map<String, dynamic> toMap() {
-    return {
-      'items': items.map((c) => c.toOrderItemMap()).toList(),
-      'price': price,
-      'productsPrice': productsPrice,
-      'deliveryPrice': deliveryPrice,
-      'serviceFee': serviceFee,
-      'platformFee': platformFee,
-      'user': userId,
-      'address': address,
-      'status': status.index,
-      'payment': payment,
-      'locationId': locationId,
-      'shipping': shipping.toMap(),
-      'date': Timestamp.now(),
-    };
-  }
-
   String get statusText => getStatusText(status);
 
   String get formattedId => '#${orderId.padLeft(6, '0')}';
@@ -289,14 +262,19 @@ class Order {
   /// A loja define a data FINAL de entrega/retirada.
   Future<void> setScheduledDate(DateTime date) async {
     shipping.scheduledDate = Timestamp.fromDate(date);
-    await firestoreRef.update({'shipping.scheduledDate': shipping.scheduledDate});
+    await firestoreRef.update({
+      'shipping.scheduledDate': shipping.scheduledDate,
+    });
   }
 
   // ---- Troca de forma de entrega (loja propõe, cliente responde) ----
 
   /// Loja propõe outra forma de entrega/valor; o cliente vê no pedido.
-  Future<void> proposeDeliveryChange(
-      {required String method, required num fee, String note = ''}) async {
+  Future<void> proposeDeliveryChange({
+    required String method,
+    required num fee,
+    String note = '',
+  }) async {
     deliveryChange = DeliveryChange(
       method: method,
       fee: fee,
@@ -327,8 +305,7 @@ class Order {
     price = roundMoney(price + diff);
     change.status = 'applied';
     // Soma com um ajuste ainda não acertado de uma troca anterior.
-    final pending =
-        adjustment?.status == 'pending' ? adjustment!.amount : 0;
+    final pending = adjustment?.status == 'pending' ? adjustment!.amount : 0;
     final total = roundMoney(pending - diff);
     adjustment = total == 0 ? null : OrderAdjustment(amount: total);
     await firestoreRef.update({
@@ -404,8 +381,7 @@ class Order {
       final pid = item['pid'] as String?;
       final size = item['size'] as String?;
       final quantity = (item['quantity'] ?? 0) as int;
-      final locationId =
-          (item['locationId'] as String?) ?? kDefaultLocationId;
+      final locationId = (item['locationId'] as String?) ?? kDefaultLocationId;
       if (pid == null || size == null) continue;
 
       final productRef = Tenant.col('products').doc(pid);
@@ -414,16 +390,20 @@ class Order {
         if (!snap.exists) return;
         final data = snap.data()!;
         final sizes = List<Map<String, dynamic>>.from(
-            (data['sizes'] as List<dynamic>? ?? [])
-                .map((e) => Map<String, dynamic>.from(e as Map)));
+          (data['sizes'] as List<dynamic>? ?? []).map(
+            (e) => Map<String, dynamic>.from(e as Map),
+          ),
+        );
         for (var i = 0; i < sizes.length; i++) {
           if (sizes[i]['name'] != size) continue;
           final s = ItemSize.fromMap(sizes[i]);
           s.setStockAt(locationId, s.stockAt(locationId) + quantity);
           sizes[i] = s.toMap();
         }
-        tx.update(productRef,
-            {'sizes': sizes, 'updatedAt': FieldValue.serverTimestamp()});
+        tx.update(productRef, {
+          'sizes': sizes,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       });
     }
   }

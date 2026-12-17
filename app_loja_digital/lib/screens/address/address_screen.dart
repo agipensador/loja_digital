@@ -16,8 +16,9 @@ class AddressScreen extends StatefulWidget {
 
 class _AddressScreenState extends State<AddressScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final AddressFormController _address =
-      AddressFormController(context.read<CartManager>().address);
+  late final AddressFormController _address = AddressFormController(
+    context.read<CartManager>().address,
+  );
 
   @override
   void dispose() {
@@ -48,16 +49,19 @@ class _AddressScreenState extends State<AddressScreen> {
                 return const SizedBox.shrink();
               }
               return Card(
-                margin:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     const Padding(
                       padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: Text('Endereços salvos',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w600, fontSize: 16)),
+                      child: Text(
+                        'Endereços salvos',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                        ),
+                      ),
                     ),
                     for (final SavedAddress saved in addressManager.addresses)
                       RadioListTile<String>(
@@ -67,9 +71,10 @@ class _AddressScreenState extends State<AddressScreen> {
                           addressManager.select(v!);
                           _address.fill(saved.address);
                         },
-                        title: Text(saved.title,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold)),
+                        title: Text(
+                          saved.title,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
                         subtitle: Text(saved.address.toString()),
                         isThreeLine: true,
                       ),
@@ -87,9 +92,13 @@ class _AddressScreenState extends State<AddressScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    const Text('Endereço de entrega',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 16)),
+                    const Text(
+                      'Endereço de entrega',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     AddressFormFields(_address),
                   ],
@@ -98,7 +107,7 @@ class _AddressScreenState extends State<AddressScreen> {
             ),
           ),
           PriceCard(
-            buttonText: 'Continuar para o Pagamento',
+            buttonText: 'Escolher a entrega',
             onPressed: () => _continue(cartManager),
           ),
         ],

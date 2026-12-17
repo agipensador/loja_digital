@@ -77,7 +77,7 @@ export interface EntradaDaConta {
   metodo: string;
 }
 
-/** Item como vai para o pedido (mesmos campos de `toOrderItemMap`). */
+/** Item como vai para o pedido (os campos de `orders/{id}.items` que o app lê). */
 export interface ItemDoPedido {
   pid: string;
   size: string;
