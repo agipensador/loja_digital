@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_loja_digital/models/clientes_da_loja.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/screens/clientes/clientes_screen.dart';
@@ -11,6 +13,9 @@ class _FonteFalsa implements FonteDeClientes {
 
   final List<ClienteDaLoja> todos;
   Object? erro;
+
+  /// Se posto, a próxima página depois da primeira espera por ele.
+  Completer<void>? segura;
   final List<int> pedidos = [];
 
   @override
@@ -22,10 +27,12 @@ class _FonteFalsa implements FonteDeClientes {
     pedidos.add(limite);
     final inicio = (cursor as int?) ?? 0;
     final fim = (inicio + limite).clamp(0, todos.length);
-    return PaginaDeClientes(
+    final pagina = PaginaDeClientes(
       todos.sublist(inicio, fim),
       fim < todos.length ? fim : null,
     );
+    if (cursor != null && segura != null) await segura!.future;
+    return pagina;
   }
 
   @override
@@ -231,6 +238,40 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Ana'), findsNothing);
       expect(find.text(textoSemPermissao), findsOneWidget);
+    });
+
+    testWidgets('recarregar com uma página a caminho joga a velha fora', (
+      t,
+    ) async {
+      final fonte = _FonteFalsa([
+        for (var i = 0; i < 60; i++) _c('v$i', nome: 'Velho $i', dia: 1),
+      ])..segura = Completer<void>();
+      await t.pumpWidget(_app(fonte));
+      await t.pumpAndSettle();
+      // Rola até o fim: a 2ª página (Velho 30 a 59) fica presa no caminho.
+      await t.drag(find.byType(ListView), const Offset(0, -5000));
+      await t.pump();
+      // A loja mudou; volta ao topo e puxa para atualizar.
+      fonte.todos
+        ..clear()
+        ..addAll([
+          for (var i = 0; i < 30; i++) _c('n$i', nome: 'Novo $i', dia: 1),
+        ]);
+      await t.drag(find.byType(ListView), const Offset(0, 5000));
+      await t.pump();
+      await t.fling(find.byType(ListView), const Offset(0, 400), 1000);
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      fonte.segura!.complete();
+      fonte.segura = null;
+      await t.pumpAndSettle();
+      expect(find.text('30 clientes'), findsOneWidget);
+      for (var passo = 0; passo < 15; passo++) {
+        expect(find.textContaining('Velho'), findsNothing);
+        await t.drag(find.byType(ListView), const Offset(0, -300));
+        await t.pumpAndSettle();
+      }
+      expect(find.text('Novo 29'), findsOneWidget);
     });
   });
 }

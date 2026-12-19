@@ -34,7 +34,12 @@ class _RotaDeClientesState extends State<RotaDeClientes> {
               builder:
                   (_) => ClientePedidosScreen(
                     cliente: c,
-                    carregar: pedidosDoCliente,
+                    carregar:
+                        (uid) => pedidosDoCliente(
+                          uid,
+                          unidades:
+                              context.read<UserManager>().restrictedLocationIds,
+                        ),
                   ),
             ),
           ),

@@ -31,12 +31,18 @@ class ClientesFirestore implements FonteDeClientes {
   }
 }
 
-/// Pedidos da pessoa nesta loja, o mais novo primeiro. Sem `orderBy` na
+/// Pedidos da pessoa nesta loja, o mais novo primeiro. [unidades] é o
+/// `restrictedLocationIds` de quem olha (`null` = todas). Sem `orderBy` na
 /// consulta (pediria índice composto): ordena aqui.
-Future<List<Order>> pedidosDoCliente(String uid) async {
-  final snap = await _traduzir(
-    Tenant.col('orders').where('user', isEqualTo: uid).limit(100).get,
-  );
+Future<List<Order>> pedidosDoCliente(
+  String uid, {
+  List<String>? unidades,
+}) async {
+  var q = Tenant.col('orders').where('user', isEqualTo: uid);
+  // Funcionário preso a unidades: a regra (worksAt) exige este filtro, como
+  // no OrdersManager; sem ele o Firestore recusa a consulta inteira.
+  if (unidades != null) q = q.where('locationId', whereIn: unidades);
+  final snap = await _traduzir(q.limit(100).get);
   final pedidos = [for (final d in snap.docs) Order.fromDocument(d)];
   pedidos.sort((a, b) {
     final da = a.date, db = b.date;

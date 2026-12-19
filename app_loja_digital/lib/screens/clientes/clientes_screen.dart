@@ -46,6 +46,10 @@ class _ClientesScreenState extends State<ClientesScreen> {
   /// Na busca, a tela traz até [tetoDaBusca] de uma vez e filtra aqui.
   bool _buscaCompleta = false;
 
+  /// Muda a cada recarga: resposta de uma carga antiga é jogada fora (senão
+  /// a página velha entra depois da limpeza e duplica clientes).
+  int _geracao = 0;
+
   @override
   void initState() {
     super.initState();
@@ -68,7 +72,9 @@ class _ClientesScreenState extends State<ClientesScreen> {
   }
 
   Future<void> _recarregar() async {
+    final geracao = ++_geracao;
     setState(() {
+      _carregandoMais = false;
       _estado = _Estado.carregando;
       _clientes.clear();
       _cursor = null;
@@ -78,7 +84,7 @@ class _ClientesScreenState extends State<ClientesScreen> {
     });
     try {
       final pagina = await widget.fonte.pagina(limite: clientesPorPagina);
-      if (!mounted) return;
+      if (!mounted || geracao != _geracao) return;
       setState(() {
         _clientes.addAll(pagina.clientes);
         _cursor = pagina.cursor;
@@ -88,9 +94,13 @@ class _ClientesScreenState extends State<ClientesScreen> {
       unawaited(_contar());
       if (_busca.text.trim().isNotEmpty) unawaited(_completarParaBusca());
     } on SemPermissao {
-      if (mounted) setState(() => _estado = _Estado.semPermissao);
+      if (mounted && geracao == _geracao) {
+        setState(() => _estado = _Estado.semPermissao);
+      }
     } catch (_) {
-      if (mounted) setState(() => _estado = _Estado.semRede);
+      if (mounted && geracao == _geracao) {
+        setState(() => _estado = _Estado.semRede);
+      }
     }
   }
 
@@ -105,10 +115,11 @@ class _ClientesScreenState extends State<ClientesScreen> {
 
   Future<void> _maisUmaPagina({int limite = clientesPorPagina}) async {
     if (!_temMais || _carregandoMais) return;
+    final geracao = _geracao;
     setState(() => _carregandoMais = true);
     try {
       final pagina = await widget.fonte.pagina(cursor: _cursor, limite: limite);
-      if (!mounted) return;
+      if (!mounted || geracao != _geracao) return;
       setState(() {
         _clientes.addAll(pagina.clientes);
         _cursor = pagina.cursor;
@@ -123,7 +134,9 @@ class _ClientesScreenState extends State<ClientesScreen> {
         ).showSnackBar(const SnackBar(content: Text(textoSemRede)));
       }
     } finally {
-      if (mounted) setState(() => _carregandoMais = false);
+      if (mounted && geracao == _geracao) {
+        setState(() => _carregandoMais = false);
+      }
     }
   }
 

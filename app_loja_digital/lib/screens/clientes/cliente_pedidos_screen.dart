@@ -4,7 +4,9 @@ import 'package:app_loja_digital/screens/orders/components/order_tile.dart';
 import 'package:flutter/material.dart';
 
 /// Os pedidos de um cliente nesta loja (L33, item 4). A regra deixa ver os
-/// pedidos a quem tem "Gerenciar pedidos" nas unidades dele.
+/// pedidos a quem tem "Gerenciar pedidos" nas unidades dele. Visão da
+/// equipe (`showControls`), como na tela de pedidos: a de cliente mostraria
+/// "Aceitar" numa troca de entrega, e a equipe aceitaria pelo cliente.
 class ClientePedidosScreen extends StatefulWidget {
   const ClientePedidosScreen({
     super.key,
@@ -77,7 +79,9 @@ class _ClientePedidosScreenState extends State<ClientePedidosScreen> {
           }
           return ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            children: [for (final p in pedidos) OrderTile(p)],
+            children: [
+              for (final p in pedidos) OrderTile(p, showControls: true),
+            ],
           );
         },
       ),
