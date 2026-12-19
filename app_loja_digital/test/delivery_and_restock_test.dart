@@ -24,12 +24,17 @@ void main() {
       uberFee: 15,
     );
     final saoLeopoldo = DeliveryZone(
-        name: 'São Leopoldo', fee: 10, districts: ['São Leopoldo']);
+      name: 'São Leopoldo',
+      fee: 10,
+      districts: ['São Leopoldo'],
+    );
 
     test('mostra entrega própria só quando há área para o endereço', () {
       final sem = DeliveryOption.forLocation(loja, null);
-      expect(sem.map((o) => o.method),
-          isNot(contains(DeliveryMethods.ownDelivery)));
+      expect(
+        sem.map((o) => o.method),
+        isNot(contains(DeliveryMethods.ownDelivery)),
+      );
       final com = DeliveryOption.forLocation(loja, saoLeopoldo);
       expect(com.first.method, DeliveryMethods.ownDelivery);
       expect(com.first.fee, 10);
@@ -37,7 +42,7 @@ void main() {
 
     test('valores fixos: retirada grátis, Uber e Correios da unidade', () {
       final options = {
-        for (final o in DeliveryOption.forLocation(loja, null)) o.method: o.fee
+        for (final o in DeliveryOption.forLocation(loja, null)) o.method: o.fee,
       };
       expect(options[DeliveryMethods.pickup], 0);
       expect(options[DeliveryMethods.uber], 15);
@@ -45,13 +50,19 @@ void main() {
     });
 
     test('área cobre por cidade ou por bairro, sem acento', () {
-      expect(saoLeopoldo.covers(district: 'Centro', city: 'sao leopoldo'),
-          isTrue);
+      expect(
+        saoLeopoldo.covers(district: 'Centro', city: 'sao leopoldo'),
+        isTrue,
+      );
       final bairros = DeliveryZone(districts: ['Rio Branco']);
-      expect(bairros.covers(district: 'Rio Branco', city: 'Novo Hamburgo'),
-          isTrue);
-      expect(bairros.covers(district: 'Centro', city: 'Novo Hamburgo'),
-          isFalse);
+      expect(
+        bairros.covers(district: 'Rio Branco', city: 'Novo Hamburgo'),
+        isTrue,
+      );
+      expect(
+        bairros.covers(district: 'Centro', city: 'Novo Hamburgo'),
+        isFalse,
+      );
     });
   });
 
@@ -84,14 +95,21 @@ void main() {
     test('duas trocas: devolver 10 e depois pagar 5 = devolver 5', () {
       final pendente = OrderAdjustment(amount: 10);
       final segunda = DeliveryChange(
-          method: 'uber', fee: 15, previousMethod: 'entrega_propria',
-          previousFee: 10);
+        method: 'uber',
+        fee: 15,
+        previousMethod: 'entrega_propria',
+        previousFee: 10,
+      );
       expect(roundMoney(pendente.amount - segunda.difference), 5);
     });
 
     test('troca mais cara vira diferença a pagar', () {
       final change = DeliveryChange(
-          method: 'uber', fee: 25, previousMethod: 'retirada', previousFee: 0);
+        method: 'uber',
+        fee: 25,
+        previousMethod: 'retirada',
+        previousFee: 0,
+      );
       expect(OrderAdjustment(amount: -change.difference).isRefund, isFalse);
     });
   });
@@ -112,8 +130,11 @@ void main() {
 
   group('Reposição pelo WhatsApp', () {
     test('número sem DDI ganha 55; mensagem lista só quantidades > 0', () {
-      final s = Supplier(name: 'Distribuidora X', whatsapp: '(51) 99999-0000',
-          contact: 'Carla');
+      final s = Supplier(
+        name: 'Distribuidora X',
+        whatsapp: '(51) 99999-0000',
+        contact: 'Carla',
+      );
       expect(s.waNumber, '5551999990000');
       final text = RestockMessage.text(
         supplier: s,
@@ -127,26 +148,34 @@ void main() {
       expect(text, contains('Olá, Carla!'));
       expect(text, contains('Anel A (16): 100 un.'));
       expect(text, isNot(contains('Anel B')));
-      expect(RestockMessage.link(s, text).toString(),
-          startsWith('https://wa.me/5551999990000?text='));
+      expect(
+        RestockMessage.link(s, text).toString(),
+        startsWith('https://wa.me/5551999990000?text='),
+      );
     });
 
     test('precisa repor quando o estoque da unidade chega no limite', () {
-      final p = Product(lowStockThreshold: 3, sizes: [
-        ItemSize(name: 'U', stockByLocation: {'a': 3, 'b': 10}),
-      ]);
+      final p = Product(
+        lowStockThreshold: 3,
+        sizes: [
+          ItemSize(name: 'U', stockByLocation: {'a': 3, 'b': 10}),
+        ],
+      );
       expect(p.needsRestockAt('a'), isTrue);
       expect(p.needsRestockAt('b'), isFalse);
     });
   });
 
   group('Papéis', () {
-    test('gerente começa com tudo; funcionário com o básico', () {
-      final gerente = StaffMember(uid: 'g', role: StaffRole.manager);
-      final func = StaffMember(uid: 'f');
-      expect(gerente.perms, Perm.values.toSet());
-      expect(func.can(Perm.productsDelete), isFalse);
-      expect(func.role.label, 'Funcionário');
-    });
+    test(
+      'gerente começa com tudo menos Ver clientes (L33); funcionário com o básico',
+      () {
+        final gerente = StaffMember(uid: 'g', role: StaffRole.manager);
+        final func = StaffMember(uid: 'f');
+        expect(gerente.perms, Perm.values.toSet()..remove(Perm.customers));
+        expect(func.can(Perm.productsDelete), isFalse);
+        expect(func.role.label, 'Funcionário');
+      },
+    );
   });
 }

@@ -9,6 +9,25 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-19 — tela "Clientes": a loja vê só os dela (tarefa L33, Opus)
+
+- Perfil → Administração → **Clientes**, para o dono e para quem tem a permissão nova
+  **Ver clientes** (`Perm.customers`, chave `customers` que a regra da L30 já lia).
+  Desligada de fábrica, inclusive para o gerente; quem já é da equipe não ganha.
+- Lista de `stores/{id}/customers` por `lastSeenAt`, da mais recente, de 30 em 30
+  (um campo só: sem índice); total no topo por `count()`. Foto, nome (ou o e-mail),
+  "cliente desde" e "última visita".
+- Busca pelo começo do nome, de uma palavra dele ou do e-mail, sem acento e sem
+  maiúscula. Ela traz os clientes que faltam (até 500) e filtra no aparelho.
+- Tocar abre os pedidos da pessoa nesta loja (`orders` com `user` igual; ordena no
+  aparelho). Sem "Gerenciar pedidos": aviso, não erro.
+- Vazia: "Ninguém entrou na loja ainda. Divulgue o endereço:" e **Copiar endereço**
+  (`https://lojas.inforizz.com/<loja>`). Sem rede: aviso e "Tentar de novo". Permissão
+  tirada com a tela aberta: a lista some e aparece o aviso.
+- Lógica sem Firebase em `lib/models/clientes_da_loja.dart`; Firestore em
+  `lib/services/clientes_firestore.dart`; telas em `lib/screens/clientes/`.
+  Testes: `test/clientes_test.dart` (15). Regras: nada mudou.
+
 ### Rodada 2026-12-16 — a compra termina no WhatsApp da loja (tarefa L34, Opus)
 - **Tela "Entrega"** (antes "Pagamento"): endereço, como receber (e o dia
   preferido na entrega da loja) e o resumo com itens, entrega e total. Saiu
