@@ -215,6 +215,14 @@ class ProfileScreen extends StatelessWidget {
                     onTap: () => Navigator.of(context).pushNamed('/suppliers'),
                   ),
                 ],
+                if (userManager.can(Perm.customers))
+                  ListTile(
+                    leading: Icon(Icons.people_alt, color: primaryColor),
+                    title: const Text('Clientes'),
+                    subtitle: const Text('Quem entrou na loja e os pedidos'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).pushNamed('/clientes'),
+                  ),
                 if (userManager.can(Perm.deliveryZones))
                   ListTile(
                     leading: Icon(Icons.local_shipping, color: primaryColor),

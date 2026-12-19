@@ -49,6 +49,7 @@ import 'package:app_loja_digital/screens/base/base_screen.dart';
 import 'package:app_loja_digital/screens/login/login_screen.dart';
 import 'package:app_loja_digital/screens/signup/signup_screen.dart';
 import 'package:app_loja_digital/screens/cart/cart_screen.dart';
+import 'package:app_loja_digital/screens/clientes/rota_de_clientes.dart';
 import 'package:app_loja_digital/screens/address/address_screen.dart';
 import 'package:app_loja_digital/screens/checkout/checkout_screen.dart';
 import 'package:app_loja_digital/models/product.dart';
@@ -425,6 +426,8 @@ Route<dynamic> _rota(RouteSettings settings) {
       return MaterialPageRoute(builder: (_) => const AddCardScreen());
     case '/subscription':
       return MaterialPageRoute(builder: (_) => const SubscriptionScreen());
+    case '/clientes':
+      return MaterialPageRoute(builder: (_) => const RotaDeClientes());
     case '/team':
       return MaterialPageRoute(builder: (_) => const TeamScreen());
     case '/terms':

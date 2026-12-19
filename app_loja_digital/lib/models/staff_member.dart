@@ -14,6 +14,10 @@ enum Perm {
   deliveryZones,
   locations,
   notifications,
+
+  /// L33: ver a lista de clientes da loja. Desligada de fábrica, inclusive
+  /// para gerente (dado pessoal).
+  customers,
 }
 
 extension PermLabel on Perm {
@@ -39,6 +43,8 @@ extension PermLabel on Perm {
         return 'Editar dados das unidades';
       case Perm.notifications:
         return 'Enviar notificações aos clientes';
+      case Perm.customers:
+        return 'Ver clientes';
     }
   }
 }
@@ -51,9 +57,10 @@ enum StaffRole { manager, employee }
 extension StaffRoleLabel on StaffRole {
   String get label => this == StaffRole.manager ? 'Gerente' : 'Funcionário';
 
-  Set<Perm> get defaultPerms => this == StaffRole.manager
-      ? Perm.values.toSet()
-      : StaffMember.defaultPerms;
+  Set<Perm> get defaultPerms =>
+      this == StaffRole.manager
+          ? (Perm.values.toSet()..remove(Perm.customers))
+          : StaffMember.defaultPerms;
 }
 
 /// Gerente ou funcionário da loja: stores/{storeId}/staff/{uid}.
@@ -65,11 +72,10 @@ class StaffMember {
     this.role = StaffRole.employee,
     Set<Perm>? perms,
     List<String>? locationIds,
-  })  : perms = perms ?? role.defaultPerms,
-        locationIds = locationIds ?? [];
+  }) : perms = perms ?? role.defaultPerms,
+       locationIds = locationIds ?? [];
 
-  factory StaffMember.fromDocument(
-      DocumentSnapshot<Map<String, dynamic>> doc) {
+  factory StaffMember.fromDocument(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? <String, dynamic>{};
     final permsMap = Map<String, dynamic>.from(data['perms'] as Map? ?? {});
     return StaffMember(
@@ -81,14 +87,19 @@ class StaffMember {
         for (final p in Perm.values)
           if (permsMap[p.name] == true) p,
       },
-      locationIds:
-          List<String>.from(data['locationIds'] as List<dynamic>? ?? []),
+      locationIds: List<String>.from(
+        data['locationIds'] as List<dynamic>? ?? [],
+      ),
     );
   }
 
   /// Padrão ao adicionar: pode cuidar de produtos e pedidos, sem excluir.
-  static Set<Perm> get defaultPerms =>
-      {Perm.productsCreate, Perm.productsEdit, Perm.stock, Perm.orders};
+  static Set<Perm> get defaultPerms => {
+    Perm.productsCreate,
+    Perm.productsEdit,
+    Perm.stock,
+    Perm.orders,
+  };
 
   final String uid;
   final String name;
