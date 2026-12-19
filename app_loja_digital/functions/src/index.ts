@@ -5,6 +5,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { defineString } from 'firebase-functions/params';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onCall } from 'firebase-functions/v2/https';
+import { setGlobalOptions } from 'firebase-functions/v2';
 import { desconectar, ErroConexao, guardarChave, pedirConexao } from './a2/conexao';
 import { aoGravarOferta } from './a2/enviar_oferta';
 import { FirestoreConexao } from './a2/firestore_conexao';
@@ -21,6 +22,11 @@ import {
 } from './recebimento/recebimento';
 
 initializeApp();
+
+// Teto de gasto: no máximo 3 cópias de cada função ao mesmo tempo (o padrão
+// do Firebase é 100). Sobra para uma loja pequena; um robô ou um laço não
+// multiplica a conta. Subir o teto é decisão do dono.
+setGlobalOptions({ maxInstances: 3 });
 
 const REGIAO = 'southamerica-east1';
 
