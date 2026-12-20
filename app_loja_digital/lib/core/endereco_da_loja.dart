@@ -19,8 +19,11 @@ String enderecoDaLoja(
 }) {
   final b = base ?? (kIsWeb ? Uri.base : null);
   if (b != null && (b.scheme == 'https' || b.scheme == 'http')) {
-    // Site de uma loja só: a loja fica na raiz.
-    return multiLoja ? '${b.origin}/$storeId' : b.origin;
+    if (multiLoja) return '${b.origin}/$storeId';
+    // Site de uma loja só: a loja fica onde o site foi publicado (a raiz ou
+    // a pasta do --base-href, ex.: /loja-ju/). A rota fica no # e não entra.
+    final pasta = b.path.substring(0, b.path.lastIndexOf('/') + 1);
+    return pasta.length <= 1 ? b.origin : '${b.origin}$pasta';
   }
   return 'https://$dominioDoSiteUnico/$storeId';
 }

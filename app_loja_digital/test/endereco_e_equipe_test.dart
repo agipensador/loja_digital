@@ -30,6 +30,25 @@ void main() {
       );
     });
 
+    test('no site de uma loja só numa pasta: a pasta', () {
+      expect(
+        enderecoDaLoja(
+          'loja_ju',
+          base: Uri.parse('https://host.web.app/loja-ju/#/produtos'),
+          multiLoja: false,
+        ),
+        'https://host.web.app/loja-ju/',
+      );
+      expect(
+        enderecoDaLoja(
+          'loja_ju',
+          base: Uri.parse('https://host.web.app/loja-ju/index.html'),
+          multiLoja: false,
+        ),
+        'https://host.web.app/loja-ju/',
+      );
+    });
+
     test('fora do site: o domínio da plataforma', () {
       expect(
         enderecoDaLoja('aal', base: Uri.parse('file:///app'), multiLoja: true),
