@@ -1,8 +1,10 @@
+import 'package:app_loja_digital/core/endereco_da_loja.dart';
 import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/models/store_account.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
 import 'package:app_loja_digital/models/tenant_manager.dart';
+import 'package:app_loja_digital/screens/team/components/como_por_na_equipe.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/material.dart';
@@ -121,16 +123,12 @@ class _TeamScreenState extends State<TeamScreen> {
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'A pessoa precisa antes entrar nesta loja com este '
-                        'e-mail e confirmar o e-mail.',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
+                      ComoPorNaEquipe(endereco: enderecoDaLoja(Tenant.storeId)),
                       TextField(
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
                         decoration: const InputDecoration(
-                          hintText: 'E-mail do funcionário',
+                          hintText: 'E-mail da pessoa',
                         ),
                         enabled: !_busy,
                       ),
