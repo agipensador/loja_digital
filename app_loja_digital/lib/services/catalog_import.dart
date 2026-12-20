@@ -28,6 +28,13 @@ class ImportedProduct {
   String description = '';
   String category = 'Outros';
 
+  /// A planilha trouxe a categoria (sem ela, [category] é só o padrão).
+  bool categoriaInformada = false;
+
+  /// Variantes cuja célula de estoque veio vazia: ao atualizar, o estoque
+  /// que a loja já tem fica como está.
+  final Set<String> semEstoque = {};
+
   /// Código do produto (SKU, referência, código de barras): o da 1ª linha.
   String codigo = '';
   final List<String> images = [];
@@ -91,6 +98,7 @@ class CatalogImportResult {
     this.problems = const [],
     this.sheets = const [],
     this.sheet,
+    this.exemplos = const {},
   });
 
   final List<ImportedProduct> products;
@@ -113,6 +121,10 @@ class CatalogImportResult {
 
   /// Aba lida.
   final String? sheet;
+
+  /// Coluna → primeiro valor preenchido abaixo do cabeçalho (para a pessoa
+  /// conferir o que cada coluna guarda).
+  final Map<int, String> exemplos;
 
   /// Mapa campo → coluna em uso; a tela corrige e devolve em `mapping:`.
   Map<String, int> get mapping => {
@@ -376,6 +388,7 @@ class CatalogImport {
         problems: r.problems,
         sheets: names,
         sheet: chosen.name,
+        exemplos: r.exemplos,
       );
     } catch (_) {
       return CatalogImportResult([], 'Excel', [_naoLi]);
@@ -586,6 +599,13 @@ class CatalogImport {
       for (final c in columns)
         if (c.field != null) c.field!: c.column,
     };
+    final exemplos = <int, String>{};
+    for (final row in rows.skip(h + 1).take(50)) {
+      for (final (i, c) in row.indexed) {
+        final t = '$c'.trim();
+        if (t.isNotEmpty) exemplos.putIfAbsent(i, () => t);
+      }
+    }
 
     if (!col.containsKey('name') || !col.containsKey('price')) {
       return CatalogImportResult(
@@ -597,6 +617,7 @@ class CatalogImport {
         ],
         columns: columns,
         headerLine: lineOf(h),
+        exemplos: exemplos,
       );
     }
     final format =
@@ -610,6 +631,7 @@ class CatalogImport {
     }
 
     final problems = <RowProblem>[];
+    final avisosDeEstoque = <String>[];
     final byKey = <String, ImportedProduct>{};
     final usedPhotoLines = <int>{};
     ImportedProduct? last;
@@ -653,8 +675,12 @@ class CatalogImport {
             description.replaceAll(RegExp(r'<[^>]*>'), ' ').trim();
       }
       final category = cell(row, 'category');
-      if (category.isNotEmpty && product.category == 'Outros') {
-        product.category = category.split('>').last.trim();
+      if (category.isNotEmpty && !product.categoriaInformada) {
+        final ultima = category.split('>').last.trim();
+        if (ultima.isNotEmpty) {
+          product.category = ultima;
+          product.categoriaInformada = true;
+        }
       }
       final image = cell(row, 'image');
       if (image.startsWith('http') && !product.images.contains(image)) {
@@ -689,10 +715,25 @@ class CatalogImport {
         problems.add(RowProblem(line, 'preço negativo ($priceText), ignorada'));
         continue;
       }
+      final stockText = cell(row, 'stock');
       product.variants[variantName] = (
         price: price,
-        stock: int.tryParse(Br.digits(cell(row, 'stock'))) ?? 0,
+        stock: int.tryParse(Br.digits(stockText)) ?? 0,
       );
+      // Texto sem número ("—", "sem") vale vazio: não zera o que a loja
+      // já tem.
+      final semNumero = stockText.isNotEmpty && Br.digits(stockText).isEmpty;
+      if (semNumero) {
+        avisosDeEstoque.add(
+          'Linha $line: o estoque "$stockText" não é número; fica o que '
+          'a loja já tem.',
+        );
+      }
+      if (stockText.isEmpty || semNumero) {
+        product.semEstoque.add(variantName);
+      } else {
+        product.semEstoque.remove(variantName);
+      }
       if (codigo.isNotEmpty) product.variantCodes[variantName] = codigo;
     }
 
@@ -715,6 +756,7 @@ class CatalogImport {
       format,
       [
         for (final p in problems) '$p',
+        ...avisosDeEstoque,
         if (cut)
           'A planilha tem mais de 2.000 linhas de produto: li as 2.000 '
               'primeiras. Divida o arquivo para importar o resto.',
@@ -732,6 +774,7 @@ class CatalogImport {
       columns: columns,
       headerLine: lineOf(h),
       problems: problems,
+      exemplos: exemplos,
     );
   }
 
