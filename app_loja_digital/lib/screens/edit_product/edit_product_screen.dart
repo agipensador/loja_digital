@@ -2,6 +2,7 @@ import 'package:app_loja_digital/common/notify_prompt.dart';
 import 'package:app_loja_digital/models/supplier.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
+import 'package:app_loja_digital/models/importacao_do_catalogo.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:app_loja_digital/screens/edit_product/components/images_form.dart';
@@ -24,10 +25,13 @@ class _EditProductScreenState extends State<EditProductScreen> {
   late final bool editing = widget.editingProduct != null;
 
   late Product product =
-      widget.editingProduct != null ? widget.editingProduct!.clone() : Product();
+      widget.editingProduct != null
+          ? widget.editingProduct!.clone()
+          : Product();
 
-  late final TextEditingController _categoryController =
-      TextEditingController(text: product.category);
+  late final TextEditingController _categoryController = TextEditingController(
+    text: product.category,
+  );
 
   static const List<String> _defaultCategories = [
     'Roupas',
@@ -60,20 +64,27 @@ class _EditProductScreenState extends State<EditProductScreen> {
               onPressed: () async {
                 final confirmed = await showDialog<bool>(
                   context: context,
-                  builder: (c) => AlertDialog(
-                    title: const Text('Excluir produto?'),
-                    content: Text('"${product.name}" sai da loja. Pedidos '
-                        'antigos continuam com o histórico.'),
-                    actions: <Widget>[
-                      TextButton(
-                          onPressed: () => Navigator.pop(c, false),
-                          child: const Text('Cancelar')),
-                      TextButton(
-                          onPressed: () => Navigator.pop(c, true),
-                          child: const Text('Excluir',
-                              style: TextStyle(color: Colors.red))),
-                    ],
-                  ),
+                  builder:
+                      (c) => AlertDialog(
+                        title: const Text('Excluir produto?'),
+                        content: Text(
+                          '"${product.name}" sai da loja. Pedidos '
+                          'antigos continuam com o histórico.',
+                        ),
+                        actions: <Widget>[
+                          TextButton(
+                            onPressed: () => Navigator.pop(c, false),
+                            child: const Text('Cancelar'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(c, true),
+                            child: const Text(
+                              'Excluir',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ),
+                        ],
+                      ),
                 );
                 if (confirmed != true || !context.mounted) return;
                 context.read<ProductManager>().delete(product);
@@ -118,43 +129,68 @@ class _EditProductScreenState extends State<EditProductScreen> {
                           'Escolha uma sugestão ou digite uma nova (ex: Anéis)',
                       isDense: true,
                     ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Informe a categoria'
-                        : null,
-                    onSaved: (v) =>
-                        product.category = (v ?? '').trim().isEmpty
-                            ? 'Outros'
-                            : v!.trim(),
+                    validator:
+                        (v) =>
+                            (v == null || v.trim().isEmpty)
+                                ? 'Informe a categoria'
+                                : null,
+                    onSaved:
+                        (v) =>
+                            product.category =
+                                (v ?? '').trim().isEmpty ? 'Outros' : v!.trim(),
                   ),
-                  Builder(builder: (context) {
-                    // Sugestões: categorias padrão + as já usadas em produtos.
-                    final existing =
-                        context.read<ProductManager>().categories;
-                    final suggestions = <String>{
-                      ..._defaultCategories,
-                      ...existing,
-                    }.toList();
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Wrap(
-                        spacing: 6,
-                        children: suggestions.map((c) {
-                          return ActionChip(
-                            label: Text(c),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => setState(
-                                () => _categoryController.text = c),
-                          );
-                        }).toList(),
-                      ),
-                    );
-                  }),
+                  Builder(
+                    builder: (context) {
+                      // Sugestões: categorias padrão + as já usadas em produtos.
+                      final existing =
+                          context.read<ProductManager>().categories;
+                      final suggestions =
+                          <String>{..._defaultCategories, ...existing}.toList();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Wrap(
+                          spacing: 6,
+                          children:
+                              suggestions.map((c) {
+                                return ActionChip(
+                                  label: Text(c),
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed:
+                                      () => setState(
+                                        () => _categoryController.text = c,
+                                      ),
+                                );
+                              }).toList(),
+                        ),
+                      );
+                    },
+                  ),
+                  TextFormField(
+                    key: const ValueKey('campo_codigo'),
+                    initialValue: product.codigo,
+                    decoration: const InputDecoration(
+                      labelText: 'Código (opcional)',
+                      helperText:
+                          'SKU ou referência. Importar a planilha de '
+                          'novo usa o código para atualizar este produto.',
+                      isDense: true,
+                    ),
+                    validator:
+                        (v) => codigoRepetido(
+                          v ?? '',
+                          context.read<ProductManager>().allProducts,
+                          product.id,
+                        ),
+                    onSaved: (v) => product.codigo = (v ?? '').trim(),
+                  ),
                   const Padding(
                     padding: EdgeInsets.only(top: 16, bottom: 8),
                     child: Text(
                       'Descrição',
                       style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w600),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   TextFormField(
@@ -185,7 +221,9 @@ class _EditProductScreenState extends State<EditProductScreen> {
                         ),
                         items: <DropdownMenuItem<String?>>[
                           const DropdownMenuItem(
-                              value: null, child: Text('Nenhum')),
+                            value: null,
+                            child: Text('Nenhum'),
+                          ),
                           for (final s in suppliers.suppliers)
                             DropdownMenuItem(value: s.id, child: Text(s.name)),
                         ],
@@ -198,23 +236,37 @@ class _EditProductScreenState extends State<EditProductScreen> {
                   ExpansionTile(
                     tilePadding: EdgeInsets.zero,
                     title: const Text('Peso e medidas (para frete)'),
-                    subtitle: Text(product.hasShippingInfo
-                        ? '${product.weightGrams} g · '
-                            '${product.heightCm}×${product.widthCm}×'
-                            '${product.lengthCm} cm'
-                        : 'Necessário para calcular o frete dos Correios'),
+                    subtitle: Text(
+                      product.hasShippingInfo
+                          ? '${product.weightGrams} g · '
+                              '${product.heightCm}×${product.widthCm}×'
+                              '${product.lengthCm} cm'
+                          : 'Necessário para calcular o frete dos Correios',
+                    ),
                     children: <Widget>[
                       Row(
                         children: <Widget>[
                           for (final f in <(String, int, void Function(int))>[
-                            ('Peso (g)', product.weightGrams,
-                                (v) => product.weightGrams = v),
-                            ('Alt. (cm)', product.heightCm,
-                                (v) => product.heightCm = v),
-                            ('Larg. (cm)', product.widthCm,
-                                (v) => product.widthCm = v),
-                            ('Comp. (cm)', product.lengthCm,
-                                (v) => product.lengthCm = v),
+                            (
+                              'Peso (g)',
+                              product.weightGrams,
+                              (v) => product.weightGrams = v,
+                            ),
+                            (
+                              'Alt. (cm)',
+                              product.heightCm,
+                              (v) => product.heightCm = v,
+                            ),
+                            (
+                              'Larg. (cm)',
+                              product.widthCm,
+                              (v) => product.widthCm = v,
+                            ),
+                            (
+                              'Comp. (cm)',
+                              product.lengthCm,
+                              (v) => product.lengthCm = v,
+                            ),
                           ])
                             Expanded(
                               child: Padding(
@@ -223,9 +275,11 @@ class _EditProductScreenState extends State<EditProductScreen> {
                                   initialValue: f.$2 > 0 ? '${f.$2}' : '',
                                   keyboardType: TextInputType.number,
                                   decoration: InputDecoration(
-                                      labelText: f.$1, isDense: true),
-                                  onSaved: (v) =>
-                                      f.$3(int.tryParse(v ?? '') ?? 0),
+                                    labelText: f.$1,
+                                    isDense: true,
+                                  ),
+                                  onSaved:
+                                      (v) => f.$3(int.tryParse(v ?? '') ?? 0),
                                 ),
                               ),
                             ),
@@ -246,17 +300,22 @@ class _EditProductScreenState extends State<EditProductScreen> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryColor,
                               foregroundColor: Colors.white,
-                              disabledBackgroundColor:
-                                  primaryColor.withAlpha(100),
+                              disabledBackgroundColor: primaryColor.withAlpha(
+                                100,
+                              ),
                             ),
                             onPressed: product.loading ? null : _save,
-                            child: product.loading
-                                ? const CircularProgressIndicator(
-                                    valueColor: AlwaysStoppedAnimation(
-                                        Colors.white),
-                                  )
-                                : const Text('Salvar',
-                                    style: TextStyle(fontSize: 18)),
+                            child:
+                                product.loading
+                                    ? const CircularProgressIndicator(
+                                      valueColor: AlwaysStoppedAnimation(
+                                        Colors.white,
+                                      ),
+                                    )
+                                    : const Text(
+                                      'Salvar',
+                                      style: TextStyle(fontSize: 18),
+                                    ),
                           );
                         },
                       ),

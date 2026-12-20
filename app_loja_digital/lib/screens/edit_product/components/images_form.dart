@@ -15,34 +15,36 @@ class ImagesForm extends StatelessWidget {
     final controller = TextEditingController();
     final url = await showDialog<String>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Adicionar imagem por link'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.url,
-              decoration:
-                  const InputDecoration(hintText: 'https://...'),
+      builder:
+          (c) => AlertDialog(
+            title: const Text('Adicionar imagem por link'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(hintText: 'https://...'),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'A imagem continua no site de origem: se ela for apagada lá, '
+                  'some aqui também. Para não depender disso, envie a foto.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'A imagem continua no site de origem: se ela for apagada lá, '
-              'some aqui também. Para não depender disso, envie a foto.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-        actions: <Widget>[
-          TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('Cancelar')),
-          ElevatedButton(
-              onPressed: () => Navigator.pop(c, controller.text.trim()),
-              child: const Text('Adicionar')),
-        ],
-      ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Cancelar'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(c, controller.text.trim()),
+                child: const Text('Adicionar'),
+              ),
+            ],
+          ),
     );
     controller.dispose();
     if (url == null || !url.startsWith('http')) return null;
@@ -65,9 +67,16 @@ class ImagesForm extends StatelessWidget {
       builder: (state) {
         Future<void> pick(ImageSource source) async {
           try {
-            final XFile? file = await picker.pickImage(source: source);
-            if (file != null) {
-              state.value!.add(file);
+            // Galeria: várias fotos de uma vez (L37).
+            final List<XFile> files =
+                source == ImageSource.gallery
+                    ? await picker.pickMultiImage()
+                    : [
+                      if (await picker.pickImage(source: source) case final f?)
+                        f,
+                    ];
+            if (files.isNotEmpty) {
+              state.value!.addAll(files);
               state.didChange(state.value);
             }
           } catch (e) {
@@ -102,8 +111,11 @@ class ImagesForm extends StatelessWidget {
                               radius: 16,
                               child: IconButton(
                                 padding: EdgeInsets.zero,
-                                icon: const Icon(Icons.delete,
-                                    color: Colors.white, size: 18),
+                                icon: const Icon(
+                                  Icons.delete,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
                                 onPressed: () {
                                   state.value!.remove(image);
                                   state.didChange(state.value);
@@ -122,37 +134,41 @@ class ImagesForm extends StatelessWidget {
                       onPressed: () {
                         showModalBottomSheet(
                           context: context,
-                          builder: (_) => SafeArea(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                ListTile(
-                                  leading: const Icon(Icons.camera_alt),
-                                  title: const Text('Câmera'),
-                                  onTap: () => pick(ImageSource.camera),
+                          builder:
+                              (_) => SafeArea(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    ListTile(
+                                      leading: const Icon(Icons.camera_alt),
+                                      title: const Text('Câmera'),
+                                      onTap: () => pick(ImageSource.camera),
+                                    ),
+                                    ListTile(
+                                      leading: const Icon(Icons.photo_library),
+                                      title: const Text(
+                                        'Galeria (várias de uma vez)',
+                                      ),
+                                      onTap: () => pick(ImageSource.gallery),
+                                    ),
+                                    ListTile(
+                                      leading: const Icon(Icons.link),
+                                      title: const Text('Link da imagem'),
+                                      subtitle: const Text(
+                                        'Ex.: foto do seu anúncio na Shopee',
+                                      ),
+                                      onTap: () async {
+                                        Navigator.of(context).pop();
+                                        final url = await _askImageUrl(context);
+                                        if (url != null) {
+                                          state.value!.add(url);
+                                          state.didChange(state.value);
+                                        }
+                                      },
+                                    ),
+                                  ],
                                 ),
-                                ListTile(
-                                  leading: const Icon(Icons.photo_library),
-                                  title: const Text('Galeria'),
-                                  onTap: () => pick(ImageSource.gallery),
-                                ),
-                                ListTile(
-                                  leading: const Icon(Icons.link),
-                                  title: const Text('Link da imagem'),
-                                  subtitle: const Text(
-                                      'Ex.: foto do seu anúncio na Shopee'),
-                                  onTap: () async {
-                                    Navigator.of(context).pop();
-                                    final url = await _askImageUrl(context);
-                                    if (url != null) {
-                                      state.value!.add(url);
-                                      state.didChange(state.value);
-                                    }
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
+                              ),
                         );
                       },
                     ),

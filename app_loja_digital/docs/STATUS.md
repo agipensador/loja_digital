@@ -9,6 +9,36 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-20 — importar planilha sem duplicar, com fotos (tarefa L37, Opus)
+
+- Depois de ler o arquivo, **Confira as colunas**: cada coluna com o primeiro valor dela
+  e o palpite (Nome, Preço, Estoque, Código, Categoria, Descrição, Variante, Link da
+  foto, Agrupa variantes ou Ignorar), trocável; a planilha é lida de novo na hora.
+  Escolher a aba quando o .xlsx tem mais de uma.
+- **Juntar fotos**: várias JPG ou PNG de uma vez, ligadas pelo nome do arquivo ao
+  código ou ao nome do produto (sem acento; hífen e sublinhado valem espaço;
+  `-2`, `_2`, ` (2)` no fim = mais uma foto do mesmo). As que não acham produto
+  ficam numa lista para ligar à mão ou tirar.
+- **Prévia** antes de gravar: novos, atualiza e com problema (linha sem nome ou
+  preço, passa do limite do plano, sem permissão de criar ou editar, produto repetido
+  na planilha). Nada é gravado antes de **Importar**.
+- Produto igual = mesmo código; sem código igual, mesmo nome e (se a planilha trouxe)
+  a mesma categoria. Produto com outro código não serve. Excluído não volta.
+  **Célula vazia não apaga**: descrição, categoria e estoque vazios ficam como estão;
+  variante que não está na planilha fica; o estoque vai só para a unidade escolhida.
+- Erro num produto não para os outros. No fim: "X novos, Y atualizados, Z com
+  problema", a lista dos que faltaram e **Tentar os que faltaram** (planeja de novo:
+  o que entrou pela metade vira "atualiza"). Sair no meio avisa; importar de novo
+  completa.
+- Foto repetida não entra de novo: cada foto importada deixa uma marca no produto
+  (`fotosImportadas`, gravada só depois de a foto subir).
+- Cadastro: campo **Código** (avisa se outro produto já usa) e **Galeria (várias de
+  uma vez)**. Campo novo no produto: `codigo`.
+- Lógica sem Firebase em `lib/models/importacao_do_catalogo.dart`; gravação em
+  `lib/services/gravador_do_catalogo.dart`; partes da tela em
+  `lib/screens/import_catalog/components/`. Testes:
+  `test/importacao_do_catalogo_test.dart` (30). Regras: nada mudou.
+
 ### Rodada 2026-12-19 — tela "Clientes": a loja vê só os dela (tarefa L33, Opus)
 
 - Perfil → Administração → **Clientes**, para o dono e para quem tem a permissão nova

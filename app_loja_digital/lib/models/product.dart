@@ -23,7 +23,10 @@ class Product extends ChangeNotifier {
     this.heightCm = 0,
     this.widthCm = 0,
     this.lengthCm = 0,
+    this.codigo = '',
+    List<String>? fotosImportadas,
   }) {
+    this.fotosImportadas = fotosImportadas ?? [];
     this.images = images ?? [];
     this.thumbs = thumbs ?? [];
     this.sizes = sizes ?? [];
@@ -42,12 +45,17 @@ class Product extends ChangeNotifier {
     heightCm = ((data['heightCm'] ?? 0) as num).toInt();
     widthCm = ((data['widthCm'] ?? 0) as num).toInt();
     lengthCm = ((data['lengthCm'] ?? 0) as num).toInt();
+    codigo = (data['codigo'] ?? '') as String;
+    fotosImportadas = List<String>.from(
+      data['fotosImportadas'] as List<dynamic>? ?? [],
+    );
     images = List<String>.from(data['images'] as List<dynamic>? ?? []);
     thumbs = List<String>.from(data['thumbs'] as List<dynamic>? ?? []);
     updatedAt = data['updatedAt'] as Timestamp?;
-    sizes = (data['sizes'] as List<dynamic>? ?? [])
-        .map((s) => ItemSize.fromMap(s as Map<String, dynamic>))
-        .toList();
+    sizes =
+        (data['sizes'] as List<dynamic>? ?? [])
+            .map((s) => ItemSize.fromMap(s as Map<String, dynamic>))
+            .toList();
   }
 
   FirebaseStorage get storage => FirebaseStorage.instance;
@@ -62,6 +70,14 @@ class Product extends ChangeNotifier {
   late String description;
   late String category;
   late List<String> images;
+
+  /// Código do produto (SKU, referência): é por ele que a importação acha o
+  /// produto de novo. Vazio = sem código (vale nome e categoria).
+  String codigo = '';
+
+  /// Marca de cada foto que já veio de uma importação, para importar de novo
+  /// não repetir a mesma foto (ver models/importacao_do_catalogo.dart).
+  late List<String> fotosImportadas;
 
   /// Miniaturas (mesma ordem de [images]) para listas e grades.
   late List<String> thumbs;
@@ -144,15 +160,17 @@ class Product extends ChangeNotifier {
 
   /// Unidades físicas que têm ao menos uma variante em estoque.
   Set<String> get locationsWithStock => {
-        for (final size in sizes)
-          for (final e in size.stockByLocation.entries)
-            if (e.value > 0) e.key,
-      };
+    for (final size in sizes)
+      for (final e in size.stockByLocation.entries)
+        if (e.value > 0) e.key,
+  };
 
   /// Atualiza somente os estoques/variantes no Firestore (sem tocar imagens).
   Future<void> updateStock() async {
-    await firestoreRef.update(
-        {'sizes': exportSizeList(), 'updatedAt': FieldValue.serverTimestamp()});
+    await firestoreRef.update({
+      'sizes': exportSizeList(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   /// Define o limite de alerta de estoque baixo.
@@ -204,6 +222,8 @@ class Product extends ChangeNotifier {
       'heightCm': heightCm,
       'widthCm': widthCm,
       'lengthCm': lengthCm,
+      'codigo': codigo.trim(),
+      'fotosImportadas': fotosImportadas,
       'sizes': exportSizeList(),
       'deleted': deleted,
       'updatedAt': FieldValue.serverTimestamp(),
@@ -253,8 +273,10 @@ class Product extends ChangeNotifier {
 
   Future<void> delete() async {
     // Soft-delete: mantém o histórico de pedidos íntegro.
-    await firestoreRef
-        .update({'deleted': true, 'updatedAt': FieldValue.serverTimestamp()});
+    await firestoreRef.update({
+      'deleted': true,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
     deleted = true;
   }
 
@@ -274,6 +296,8 @@ class Product extends ChangeNotifier {
       heightCm: heightCm,
       widthCm: widthCm,
       lengthCm: lengthCm,
+      codigo: codigo,
+      fotosImportadas: List.from(fotosImportadas),
     );
   }
 
