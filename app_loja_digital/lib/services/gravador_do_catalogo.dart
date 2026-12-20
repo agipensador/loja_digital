@@ -157,7 +157,9 @@ class GravadorDoCatalogo {
           }
         }
       } catch (e) {
-        // Não mostra: na lista fica a versão de antes (a gravada).
+        // Não mostra: na lista fica a versão de antes. Se a atualização caiu
+        // depois de gravar os campos (na foto), o banco já tem os novos até
+        // "Tentar os que faltaram" completar.
         resultado.falhas.add(FalhaDaGravacao(item, motivoDoErro(e)));
       }
       feitos++;

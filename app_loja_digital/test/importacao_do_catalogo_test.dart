@@ -594,6 +594,17 @@ void main() {
       expect(plano.itens.last.motivo, motivoRepetido);
     });
 
+    test('renomear pelo código ganha de um nome repetido na planilha', () {
+      final plano = planejarImportacao(
+        importados: ler(
+          'handle;nome;codigo;preco\na;Anel;;5,00\nb;Anel;Z;6,00\n',
+        ),
+        existentes: [produto('1', 'Anel prata', codigo: 'Z')],
+      );
+      expect(plano.itens.first.acao, AcaoDaImportacao.novo);
+      expect(plano.itens.last.acao, AcaoDaImportacao.atualiza);
+    });
+
     test('linha sem variante num produto com variantes: com problema', () {
       final loja = [
         produto(

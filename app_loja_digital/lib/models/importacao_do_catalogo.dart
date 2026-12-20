@@ -125,13 +125,15 @@ PlanoDaImportacao planejarImportacao({
   final itens = <ItemDaImportacao>[];
   var novos = 0;
   for (final p in importados) {
-    if (produtoIgual(p, planejados) != null) {
+    final igual = produtoIgual(p, existentes);
+    // O produto da loja ganha: uma linha que renomeia pelo código não vira
+    // repetida de uma linha nova com o mesmo nome.
+    if (igual == null && produtoIgual(p, planejados) != null) {
       itens.add(
         ItemDaImportacao(p, AcaoDaImportacao.problema, motivo: motivoRepetido),
       );
       continue;
     }
-    final igual = produtoIgual(p, existentes);
     if (igual != null) {
       if (!usados.add(igual)) {
         itens.add(
