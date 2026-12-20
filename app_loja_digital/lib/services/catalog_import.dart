@@ -631,6 +631,7 @@ class CatalogImport {
     }
 
     final problems = <RowProblem>[];
+    final avisosDeEstoque = <String>[];
     final byKey = <String, ImportedProduct>{};
     final usedPhotoLines = <int>{};
     ImportedProduct? last;
@@ -719,7 +720,16 @@ class CatalogImport {
         price: price,
         stock: int.tryParse(Br.digits(stockText)) ?? 0,
       );
-      if (stockText.isEmpty) {
+      // Texto sem número ("—", "sem") vale vazio: não zera o que a loja
+      // já tem.
+      final semNumero = stockText.isNotEmpty && Br.digits(stockText).isEmpty;
+      if (semNumero) {
+        avisosDeEstoque.add(
+          'Linha $line: o estoque "$stockText" não é número; fica o que '
+          'a loja já tem.',
+        );
+      }
+      if (stockText.isEmpty || semNumero) {
         product.semEstoque.add(variantName);
       } else {
         product.semEstoque.remove(variantName);
@@ -746,6 +756,7 @@ class CatalogImport {
       format,
       [
         for (final p in problems) '$p',
+        ...avisosDeEstoque,
         if (cut)
           'A planilha tem mais de 2.000 linhas de produto: li as 2.000 '
               'primeiras. Divida o arquivo para importar o resto.',

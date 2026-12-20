@@ -124,12 +124,20 @@ class FotosSoltas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    String? ligacao(int i) => i < ligacoes.length ? ligacoes[i] : null;
     final ligadas = ligacoes.whereType<String>().length;
     final soltas = [
       for (var i = 0; i < fotos.length; i++)
-        if (i < ligacoes.length && ligacoes[i] == null) i,
+        if (ligacao(i) == null) i,
     ];
     final nomes = {for (final p in produtos) p.key: p.name};
+    // As soltas primeiro; as ligadas também aparecem, para trocar ou tirar
+    // uma que o nome do arquivo ligou errado.
+    final ordem = [
+      ...soltas,
+      for (var i = 0; i < fotos.length; i++)
+        if (ligacao(i) != null) i,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -139,54 +147,62 @@ class FotosSoltas extends StatelessWidget {
               : '$ligadas fotos ligadas pelo nome do arquivo',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        if (soltas.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            soltas.length == 1
-                ? '1 foto não achou produto. Escolha de qual é:'
-                : '${soltas.length} fotos não acharam produto. Escolha de '
-                    'qual é cada uma:',
-            style: const TextStyle(color: Colors.orange),
+        if (soltas.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              soltas.length == 1
+                  ? '1 foto não achou produto. Escolha de qual é:'
+                  : '${soltas.length} fotos não acharam produto. Escolha de '
+                      'qual é cada uma:',
+              style: const TextStyle(color: Colors.orange),
+            ),
           ),
-          for (final i in soltas)
-            Row(
-              key: ValueKey('solta_$i'),
-              children: <Widget>[
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Image.memory(
-                    fotos[i].bytes,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+        for (final i in ordem)
+          Row(
+            key: ValueKey('foto_$i'),
+            children: <Widget>[
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: Image.memory(
+                  fotos[i].bytes,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  fotos[i].nome,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: ligacao(i) == null ? Colors.orange : null,
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(fotos[i].nome, overflow: TextOverflow.ellipsis),
-                ),
-                DropdownButton<String>(
-                  hint: const Text('Produto'),
-                  items: [
-                    for (final e in nomes.entries)
-                      DropdownMenuItem(
-                        value: e.key,
-                        child: SizedBox(
-                          width: 160,
-                          child: Text(e.value, overflow: TextOverflow.ellipsis),
-                        ),
+              ),
+              DropdownButton<String>(
+                value: nomes.containsKey(ligacao(i)) ? ligacao(i) : null,
+                hint: const Text('Produto'),
+                items: [
+                  for (final e in nomes.entries)
+                    DropdownMenuItem(
+                      value: e.key,
+                      child: SizedBox(
+                        width: 160,
+                        child: Text(e.value, overflow: TextOverflow.ellipsis),
                       ),
-                  ],
-                  onChanged: (k) => onLigar(i, k),
-                ),
-                IconButton(
-                  tooltip: 'Tirar esta foto',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => onTirar(i),
-                ),
-              ],
-            ),
-        ],
+                    ),
+                ],
+                onChanged: (k) => onLigar(i, k),
+              ),
+              IconButton(
+                tooltip: 'Tirar esta foto',
+                icon: const Icon(Icons.close),
+                onPressed: () => onTirar(i),
+              ),
+            ],
+          ),
       ],
     );
   }

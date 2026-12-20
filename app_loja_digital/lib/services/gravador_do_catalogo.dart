@@ -9,14 +9,19 @@ import 'package:image_picker/image_picker.dart';
 /// Onde a importação grava. No app é o Firestore ([DestinoFirestore]); nos
 /// testes, um falso.
 abstract class DestinoDoCatalogo {
-  /// Grava o produto (cria se não tem id) e sobe as fotos novas.
-  Future<void> salvar(Product produto);
+  /// Produto novo: sobe as fotos e cria o documento de uma vez, já com
+  /// elas e com as marcas. Só preenche o id se gravou: caiu no meio, não
+  /// fica produto pela metade, e tentar de novo cria (sem duplicar).
+  Future<void> criar(Product produto);
 
-  /// Põe o produto na lista da tela, mesmo que a gravação tenha parado no
-  /// meio: assim "Tentar os que faltaram" atualiza em vez de duplicar.
+  /// Produto que já existe: grava os campos e sobe as fotos novas.
+  Future<void> atualizar(Product produto);
+
+  /// Põe o produto gravado na lista da tela.
   void mostrar(Product produto);
 
-  /// Guarda as marcas das fotos que subiram (só depois de subirem).
+  /// Guarda as marcas das fotos que subiram num produto que já existia (só
+  /// depois de subirem).
   Future<void> marcarFotos(Product produto, List<String> marcas);
 }
 
@@ -26,7 +31,10 @@ class DestinoFirestore implements DestinoDoCatalogo {
   final ProductManager produtos;
 
   @override
-  Future<void> salvar(Product produto) => produto.save();
+  Future<void> criar(Product produto) => produto.criarDeUmaVez();
+
+  @override
+  Future<void> atualizar(Product produto) => produto.save();
 
   @override
   void mostrar(Product produto) => produtos.update(produto);
@@ -129,13 +137,17 @@ class GravadorDoCatalogo {
         );
       }
       try {
-        await destino.salvar(produto);
         if (item.existente == null) {
+          // As marcas vão no mesmo write que cria o produto.
+          produto.fotosImportadas.addAll(marcas);
+          await destino.criar(produto);
           resultado.novos++;
         } else {
+          await destino.atualizar(produto);
           resultado.atualizados++;
         }
-        if (marcas.isNotEmpty) {
+        destino.mostrar(produto);
+        if (item.existente != null && marcas.isNotEmpty) {
           try {
             await destino.marcarFotos(produto, marcas);
             produto.fotosImportadas.addAll(marcas);
@@ -145,9 +157,8 @@ class GravadorDoCatalogo {
           }
         }
       } catch (e) {
+        // Não mostra: na lista fica a versão de antes (a gravada).
         resultado.falhas.add(FalhaDaGravacao(item, motivoDoErro(e)));
-      } finally {
-        if (produto.id != null) destino.mostrar(produto);
       }
       feitos++;
       progresso?.call(feitos);

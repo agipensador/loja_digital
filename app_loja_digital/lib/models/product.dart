@@ -209,25 +209,27 @@ class Product extends ChangeNotifier {
     return sizes.map((size) => size.toMap()).toList();
   }
 
+  /// Campos gravados pelo [save] e pelo [criarDeUmaVez] (sem as fotos).
+  Map<String, dynamic> _dados() => {
+    'name': name,
+    'description': description,
+    'category': category,
+    'lowStockThreshold': lowStockThreshold,
+    'supplierId': supplierId,
+    'weightGrams': weightGrams,
+    'heightCm': heightCm,
+    'widthCm': widthCm,
+    'lengthCm': lengthCm,
+    'codigo': codigo.trim(),
+    'fotosImportadas': fotosImportadas,
+    'sizes': exportSizeList(),
+    'deleted': deleted,
+    'updatedAt': FieldValue.serverTimestamp(),
+  };
+
   Future<void> save() async {
     loading = true;
-
-    final Map<String, dynamic> data = {
-      'name': name,
-      'description': description,
-      'category': category,
-      'lowStockThreshold': lowStockThreshold,
-      'supplierId': supplierId,
-      'weightGrams': weightGrams,
-      'heightCm': heightCm,
-      'widthCm': widthCm,
-      'lengthCm': lengthCm,
-      'codigo': codigo.trim(),
-      'fotosImportadas': fotosImportadas,
-      'sizes': exportSizeList(),
-      'deleted': deleted,
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
+    final data = _dados();
 
     if (id == null) {
       final doc = await Tenant.col('products').add(data);
@@ -236,21 +238,7 @@ class Product extends ChangeNotifier {
       await firestoreRef.update(data);
     }
 
-    // Fotos novas são comprimidas no aparelho (versão grande + miniatura);
-    // URLs mantidas ou links externos (ex.: Shopee) seguem como estão.
-    final List<String> updatedImages = [];
-    final List<String> updatedThumbs = [];
-    for (final newImage in newImages) {
-      if (newImage is String) {
-        final old = images.indexOf(newImage);
-        updatedImages.add(newImage);
-        updatedThumbs.add(old >= 0 ? (thumbAt(old) ?? newImage) : newImage);
-      } else if (newImage is XFile) {
-        final uploaded = await ImageService.upload(storageRef, newImage);
-        updatedImages.add(uploaded.url);
-        updatedThumbs.add(uploaded.thumbUrl);
-      }
-    }
+    final (updatedImages, updatedThumbs) = await _subirFotos(storageRef);
 
     // Remove do Storage as fotos descartadas (e suas miniaturas).
     for (var i = 0; i < images.length; i++) {
@@ -269,6 +257,40 @@ class Product extends ChangeNotifier {
     thumbs = updatedThumbs;
 
     loading = false;
+  }
+
+  /// Fotos novas são comprimidas no aparelho (versão grande + miniatura);
+  /// URLs mantidas ou links externos (ex.: Shopee) seguem como estão.
+  Future<(List<String>, List<String>)> _subirFotos(Reference pasta) async {
+    final List<String> updatedImages = [];
+    final List<String> updatedThumbs = [];
+    for (final newImage in newImages) {
+      if (newImage is String) {
+        final old = images.indexOf(newImage);
+        updatedImages.add(newImage);
+        updatedThumbs.add(old >= 0 ? (thumbAt(old) ?? newImage) : newImage);
+      } else if (newImage is XFile) {
+        final uploaded = await ImageService.upload(pasta, newImage);
+        updatedImages.add(uploaded.url);
+        updatedThumbs.add(uploaded.thumbUrl);
+      }
+    }
+    return (updatedImages, updatedThumbs);
+  }
+
+  /// Produto novo num write só (L37, importação): o id nasce antes, as fotos
+  /// sobem e só então o documento é criado, já com elas. Se cair no meio,
+  /// não fica produto pela metade (e quem só pode cadastrar não precisaria
+  /// editar para completar). O [id] só é preenchido depois de gravar.
+  Future<void> criarDeUmaVez() async {
+    final ref = Tenant.col('products').doc();
+    final (fotos, miniaturas) = await _subirFotos(
+      Tenant.storageFolder('products').child(ref.id),
+    );
+    await ref.set({..._dados(), 'images': fotos, 'thumbs': miniaturas});
+    id = ref.id;
+    images = fotos;
+    thumbs = miniaturas;
   }
 
   Future<void> delete() async {

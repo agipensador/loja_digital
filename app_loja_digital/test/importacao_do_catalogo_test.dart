@@ -43,18 +43,22 @@ class DestinoFalso implements DestinoDoCatalogo {
   /// Nomes que falham ao gravar.
   final falhar = <String>{};
 
-  /// Nomes que criam o documento e falham depois (na foto).
-  final falharDepoisDeCriar = <String>{};
   var proximo = 0;
 
   @override
-  Future<void> salvar(Product p) async {
+  Future<void> criar(Product p) async {
     if (falhar.contains(p.name)) {
+      // Como o Firestore: caiu antes de gravar, o id não nasce.
       throw FirebaseException(plugin: 'firestore', code: 'unavailable');
     }
-    p.id ??= 'novo${proximo++}';
-    if (falharDepoisDeCriar.contains(p.name)) {
-      throw FirebaseException(plugin: 'storage', code: 'unknown');
+    p.id = 'novo${proximo++}';
+    salvos.add(p);
+  }
+
+  @override
+  Future<void> atualizar(Product p) async {
+    if (falhar.contains(p.name)) {
+      throw FirebaseException(plugin: 'firestore', code: 'unavailable');
     }
     salvos.add(p);
   }
@@ -369,28 +373,43 @@ void main() {
       );
     });
 
-    test(
-      'caiu depois de criar: o produto aparece e tentar de novo atualiza',
-      () async {
-        final itens = ler('nome;preco\nLinha;5,00\n');
-        final destino = DestinoFalso()..falharDepoisDeCriar.add('Linha');
-        final gravador = GravadorDoCatalogo(destino, unidade: 'principal');
-        final r1 = await gravador.gravar(
-          planejarImportacao(importados: itens, existentes: const []).aGravar,
-        );
-        expect(r1.falhas, hasLength(1));
-        expect(destino.mostrados.single.id, 'novo0');
-        destino.falharDepoisDeCriar.clear();
-        final plano2 = planejarImportacao(
-          importados: itens,
-          existentes: destino.mostrados,
-        );
-        expect(plano2.itens.single.acao, AcaoDaImportacao.atualiza);
-        final r2 = await gravador.gravar(plano2.aGravar);
-        expect(r2.atualizados, 1);
-        expect(destino.salvos.single.id, 'novo0');
-      },
-    );
+    test('caiu ao criar: não sobra produto e tentar de novo cria', () async {
+      final itens = ler('nome;preco\nLinha;5,00\n');
+      final destino = DestinoFalso()..falhar.add('Linha');
+      final gravador = GravadorDoCatalogo(destino, unidade: 'principal');
+      final r1 = await gravador.gravar(
+        planejarImportacao(importados: itens, existentes: const []).aGravar,
+      );
+      expect(r1.falhas, hasLength(1));
+      expect(destino.mostrados, isEmpty);
+      destino.falhar.clear();
+      final plano2 = planejarImportacao(
+        importados: itens,
+        existentes: destino.mostrados,
+      );
+      expect(plano2.itens.single.acao, AcaoDaImportacao.novo);
+      final r2 = await gravador.gravar(plano2.aGravar);
+      expect(r2.novos, 1);
+      expect(destino.salvos.single.id, 'novo0');
+    });
+
+    test('falhou ao atualizar: a lista fica com a versão de antes', () async {
+      final antes = produto(
+        '7',
+        'Agulha',
+        tamanhos: [
+          ItemSize(name: 'Único', price: 2, stockByLocation: {'a': 4}),
+        ],
+      );
+      final itens = ler('nome;preco;estoque\nAgulha;9,00;1\n');
+      final destino = DestinoFalso()..falhar.add('Agulha');
+      final r = await GravadorDoCatalogo(destino, unidade: 'a').gravar(
+        planejarImportacao(importados: itens, existentes: [antes]).aGravar,
+      );
+      expect(r.falhas, hasLength(1));
+      expect(destino.mostrados, isEmpty);
+      expect(antes.sizes.single.price, 2);
+    });
 
     test(
       'foto de dentro da planilha e solta, sem repetir ao importar de novo',
@@ -419,7 +438,8 @@ void main() {
         );
         final salvo = destino.salvos.single;
         expect(salvo.newImages.whereType<XFile>(), hasLength(2));
-        expect(destino.marcados[salvo.id], hasLength(2));
+        // Produto novo: as marcas vão no mesmo write que o cria.
+        expect(destino.marcados, isEmpty);
         expect(salvo.fotosImportadas, hasLength(2));
 
         // De novo, com o produto já marcado: nenhuma foto nova.
@@ -551,11 +571,89 @@ void main() {
       );
       expect(find.text('1 foto ligada pelo nome do arquivo'), findsOneWidget);
       expect(find.textContaining('1 foto não achou produto'), findsOneWidget);
-      await t.tap(find.byType(DropdownButton<String>));
+      await t.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('foto_1')),
+          matching: find.byType(DropdownButton<String>),
+        ),
+      );
       await t.pumpAndSettle();
       await t.tap(find.text('Linha').last);
       await t.pumpAndSettle();
       expect(ligadas, {1: itens.single.key});
     });
+  });
+
+  group('achados da revisão', () {
+    test('duas linhas novas com o mesmo código: fica a primeira', () {
+      final itens = ler(
+        'handle;nome;codigo;preco\na;Linha azul;L1;5,00\nb;Linha;L1;6,00\n',
+      );
+      final plano = planejarImportacao(importados: itens, existentes: const []);
+      expect(plano.itens.first.acao, AcaoDaImportacao.novo);
+      expect(plano.itens.last.motivo, motivoRepetido);
+    });
+
+    test('linha sem variante num produto com variantes: com problema', () {
+      final loja = [
+        produto(
+          '1',
+          'Camiseta',
+          tamanhos: [
+            ItemSize(name: 'P', price: 30),
+            ItemSize(name: 'M', price: 30),
+          ],
+        ),
+      ];
+      final plano = planejarImportacao(
+        importados: ler('nome;preco\nCamiseta;35,00\n'),
+        existentes: loja,
+      );
+      expect(plano.itens.single.motivo, motivoSemVariante);
+    });
+
+    test('estoque com texto sem número não zera e avisa', () {
+      final r = CatalogImport.parseText('nome;preco;estoque\nLinha;5,00;—\n');
+      expect(r.products.single.semEstoque, {''});
+      expect(r.warnings.single, contains('não é número'));
+    });
+
+    test('marca da foto tem valor fixo (igual na web e nos testes)', () {
+      expect(
+        marcaDaFoto(Uint8List.fromList([1, 2, 3])),
+        marcaDaFoto(Uint8List.fromList([1, 2, 3])),
+      );
+      expect(marcaDaFoto(Uint8List(0)), '811c9dc5050c5d1f-0');
+    });
+
+    test(
+      'foto nova num produto que já existe: marca depois de subir',
+      () async {
+        final antes = produto(
+          '5',
+          'Linha',
+          tamanhos: [ItemSize(name: 'Único', price: 5)],
+        );
+        final itens = ler('nome;preco\nLinha;5,00\n');
+        final destino = DestinoFalso();
+        await GravadorDoCatalogo(
+          destino,
+          unidade: 'principal',
+          fotosPorProduto: {
+            itens.single.key: [
+              FotoParaGravar(
+                Uint8List.fromList([7, 7, 7]),
+                'image/jpeg',
+                'linha.jpg',
+              ),
+            ],
+          },
+        ).gravar(
+          planejarImportacao(importados: itens, existentes: [antes]).aGravar,
+        );
+        expect(destino.marcados['5'], hasLength(1));
+        expect(destino.mostrados.single.fotosImportadas, hasLength(1));
+      },
+    );
   });
 }

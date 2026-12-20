@@ -72,6 +72,17 @@ const motivoSemPermissaoDeCriar =
 const motivoSemPermissaoDeEditar = 'você não tem permissão para editar produto';
 const motivoRepetido =
     'é o mesmo produto de outra linha da planilha (fica a primeira)';
+const motivoSemVariante =
+    'na loja este produto tem variantes: informe a coluna de variante';
+
+/// Linha sem variante num produto da loja com duas ou mais variantes e
+/// nenhuma "Único": não dá para saber em qual entra (criaria uma falsa).
+bool _faltaVariante(ImportedProduct p, Product existente) =>
+    p.variants.containsKey('') &&
+    existente.sizes.length >= 2 &&
+    !existente.sizes.any(
+      (s) => chaveDeTexto(s.name) == chaveDeTexto(nomeDaVarianteUnica),
+    );
 
 /// O produto da loja que é "o mesmo" do da planilha (regra 7): mesmo código;
 /// sem código igual, mesmo nome e, se a planilha trouxe, mesma categoria.
@@ -107,9 +118,19 @@ PlanoDaImportacao planejarImportacao({
   bool podeEditar = true,
 }) {
   final usados = <Product>{};
+  // Os novos já planejados, como produto, para achar repetidos dentro da
+  // própria planilha (mesmo código, ou nome e categoria, em grupos
+  // diferentes).
+  final planejados = <Product>[];
   final itens = <ItemDaImportacao>[];
   var novos = 0;
   for (final p in importados) {
+    if (produtoIgual(p, planejados) != null) {
+      itens.add(
+        ItemDaImportacao(p, AcaoDaImportacao.problema, motivo: motivoRepetido),
+      );
+      continue;
+    }
     final igual = produtoIgual(p, existentes);
     if (igual != null) {
       if (!usados.add(igual)) {
@@ -118,6 +139,14 @@ PlanoDaImportacao planejarImportacao({
             p,
             AcaoDaImportacao.problema,
             motivo: motivoRepetido,
+          ),
+        );
+      } else if (_faltaVariante(p, igual)) {
+        itens.add(
+          ItemDaImportacao(
+            p,
+            AcaoDaImportacao.problema,
+            motivo: motivoSemVariante,
           ),
         );
       } else if (!podeEditar) {
@@ -149,6 +178,9 @@ PlanoDaImportacao planejarImportacao({
       );
     } else {
       novos++;
+      planejados.add(
+        Product(name: p.name, category: p.category, codigo: p.codigo),
+      );
       itens.add(ItemDaImportacao(p, AcaoDaImportacao.novo));
     }
   }
@@ -213,7 +245,11 @@ String marcaDaFoto(Uint8List bytes) {
   // de 2^53. Assim dá o mesmo resultado no navegador e nos testes.
   int vezesPrimo(int x) => (x * 0x193 + ((x << 24) & 0xffffffff)) & 0xffffffff;
   var a = 0x811c9dc5, b = 0x050c5d1f;
-  for (final byte in bytes) {
+  // Os primeiros 256 KB e o tamanho bastam para reconhecer a mesma foto, e
+  // a tela não trava com muitas fotos grandes.
+  final n = bytes.length < 262144 ? bytes.length : 262144;
+  for (var i = 0; i < n; i++) {
+    final byte = bytes[i];
     a = vezesPrimo(a ^ byte);
     b = vezesPrimo(b ^ byte ^ 0x5a);
   }
