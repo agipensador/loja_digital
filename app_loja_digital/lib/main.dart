@@ -7,6 +7,7 @@ import 'package:app_loja_digital/screens/notifications/notifications_screen.dart
 import 'package:intl/intl.dart';
 import 'package:app_loja_digital/l10n/app_localizations.dart';
 import 'package:app_loja_digital/screens/import_catalog/import_catalog_screen.dart';
+import 'package:app_loja_digital/screens/dados_da_loja/dados_da_loja_screen.dart';
 import 'package:app_loja_digital/common/store_gate.dart';
 import 'package:app_loja_digital/models/usage_manager.dart';
 import 'package:app_loja_digital/services/usage_service.dart';
@@ -410,6 +411,8 @@ Route<dynamic> _rota(RouteSettings settings) {
       );
     case '/primeiros_passos':
       return MaterialPageRoute(builder: (_) => const PrimeirosPassosScreen());
+    case '/dados_da_loja':
+      return MaterialPageRoute(builder: (_) => const DadosDaLojaScreen());
     case '/import_catalog':
       return MaterialPageRoute(builder: (_) => const ImportCatalogScreen());
     case '/suppliers':

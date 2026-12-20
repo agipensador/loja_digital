@@ -186,6 +186,18 @@ class ProfileScreen extends StatelessWidget {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).pushNamed('/appearance'),
                   ),
+                // Quem vende, no rodapé do site (L41): só o dono.
+                if (userManager.masterEnabled)
+                  ListTile(
+                    leading: Icon(Icons.badge_outlined, color: primaryColor),
+                    title: const Text('Dados da loja'),
+                    subtitle: const Text(
+                      'CPF ou CNPJ, nome, endereço e contato no rodapé',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap:
+                        () => Navigator.of(context).pushNamed('/dados_da_loja'),
+                  ),
                 if (userManager.can(Perm.productsCreate))
                   ListTile(
                     leading: Icon(Icons.upload_file, color: primaryColor),

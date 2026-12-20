@@ -431,7 +431,7 @@ abstract class AppLocalizations {
   /// No description provided for @primeirosPassosTexto.
   ///
   /// In pt, this message translates to:
-  /// **'Três passos e a sua loja está pronta para vender.'**
+  /// **'Quatro passos e a sua loja está pronta para vender.'**
   String get primeirosPassosTexto;
 
   /// No description provided for @primeirosPassosProduto.
@@ -451,6 +451,12 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Entrega: onde e por quanto'**
   String get primeirosPassosEntrega;
+
+  /// No description provided for @primeirosPassosDadosDaLoja.
+  ///
+  /// In pt, this message translates to:
+  /// **'Dados da loja: quem vende, no rodapé'**
+  String get primeirosPassosDadosDaLoja;
 
   /// No description provided for @primeirosPassosVerLoja.
   ///

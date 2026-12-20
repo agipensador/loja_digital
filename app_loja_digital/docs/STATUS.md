@@ -9,6 +9,20 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-20 — dados da loja no rodapé (tarefa L41, Opus)
+
+- Perfil → **Dados da loja** (só o dono; também é o 4º item dos Primeiros
+  passos): CPF ou CNPJ, nome ou razão social, endereço pelo CEP e e-mail ou
+  telefone. Aviso fixo: "Estes dados aparecem no site para quem compra."
+- Grava `stores/{id}.vendedor` = `{tipo, documento, nome, endereco, contato}`
+  (público; a regra de update do dono já permitia, nada mudou nas regras).
+- Confere os dígitos do CPF e do CNPJ, inclusive o CNPJ com letras
+  (`Br.isValidCnpj`, `CnpjFormatter`). Trocar de CPF para CNPJ limpa o número.
+- Rodapé da página inicial (`RodapeDaLoja`): nome, documento, endereço e
+  contato; sem os dados ou com documento inválido, não aparece.
+- Fora: consultar a Receita, nota fiscal, exigir os dados para o Pix (L23).
+- Testes: `test/dados_da_loja_test.dart`.
+
 ### Rodada 2026-12-20 — Equipe explica como pôr alguém (tarefa L43, Opus)
 
 - Perfil → Equipe: no lugar do aviso curto, os três passos (mandar o endereço da loja,
