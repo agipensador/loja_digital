@@ -200,7 +200,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get primeirosPassosTexto =>
-      'Três passos e a sua loja está pronta para vender.';
+      'Quatro passos e a sua loja está pronta para vender.';
 
   @override
   String get primeirosPassosProduto => 'Cadastrar o primeiro produto';
@@ -210,6 +210,10 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get primeirosPassosEntrega => 'Entrega: onde e por quanto';
+
+  @override
+  String get primeirosPassosDadosDaLoja =>
+      'Dados da loja: quem vende, no rodapé';
 
   @override
   String get primeirosPassosVerLoja => 'Ver a minha loja';

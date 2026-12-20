@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 /// Onde a loja recém-criada abre (`/<slug>#/primeiros_passos`, L8): os três
-/// primeiros passos do dono — produto, aparência e entrega.
+/// primeiros passos do dono — produto, aparência, entrega e dados da loja.
 class PrimeirosPassosScreen extends StatelessWidget {
   const PrimeirosPassosScreen({super.key});
 
@@ -65,6 +65,12 @@ class PrimeirosPassosScreen extends StatelessWidget {
                     texto: t.primeirosPassosEntrega,
                     icone: Icons.local_shipping_outlined,
                     rota: '/delivery_zones',
+                  ),
+                  _Passo(
+                    numero: 4,
+                    texto: t.primeirosPassosDadosDaLoja,
+                    icone: Icons.badge_outlined,
+                    rota: '/dados_da_loja',
                   ),
                 ],
                 const SizedBox(height: 24),

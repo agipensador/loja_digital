@@ -1,6 +1,7 @@
 import 'package:app_loja_digital/models/conexao_a2.dart';
 import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/models/subscription.dart';
+import 'package:app_loja_digital/models/vendedor.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// O TENANT: o documento raiz stores/{storeId} — a conta da empresa na
@@ -21,6 +22,7 @@ class StoreAccount {
     this.mpConnected = false,
     this.closureRequested = false,
     this.conexaoA2 = const ConexaoA2(),
+    this.vendedor,
   }) : masters = masters ?? [],
        planId = planId ?? PlanCatalog.unica.id,
        subscription = subscription ?? Subscription.startTrial();
@@ -46,6 +48,7 @@ class StoreAccount {
       mpConnected: (data['mpConnected'] ?? false) as bool,
       closureRequested: (data['closureRequested'] ?? false) as bool,
       conexaoA2: ConexaoA2.fromMap(data['a2Connection']),
+      vendedor: Vendedor.deDocumento(data['vendedor']),
     );
   }
 
@@ -76,6 +79,10 @@ class StoreAccount {
 
   /// Conexão com o A2 (L11): gravada só pelas funções, nunca por `toMap`.
   final ConexaoA2 conexaoA2;
+
+  /// Quem vende (L41), público. Gravado pela tela Dados da loja, nunca
+  /// por `toMap`.
+  final Vendedor? vendedor;
 
   Plan get plan => PlanCatalog.byId(planId);
 

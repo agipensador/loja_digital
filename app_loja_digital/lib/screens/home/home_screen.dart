@@ -1,9 +1,11 @@
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/common/custom_drawer/custom_drawer.dart';
 import 'package:app_loja_digital/models/home_manager.dart';
+import 'package:app_loja_digital/models/tenant_manager.dart';
 import 'package:app_loja_digital/models/theme_manager.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:app_loja_digital/screens/home/components/add_section_widget.dart';
+import 'package:app_loja_digital/screens/home/components/rodape_da_loja.dart';
 import 'package:app_loja_digital/screens/home/components/section_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -121,14 +123,17 @@ class HomeScreen extends StatelessWidget {
               ),
             ],
           ),
-          Consumer<HomeManager>(
-            builder: (_, homeManager, __) {
+          Consumer2<HomeManager, TenantManager>(
+            builder: (_, homeManager, tenant, __) {
               final List<Widget> children = homeManager.sections
                   .map<Widget>((section) => SectionWidget(section))
                   .toList();
 
               if (homeManager.editing) {
                 children.add(const AddSectionWidget());
+              } else {
+                // Quem vende (L41): sem os dados, não aparece.
+                children.add(RodapeDaLoja(tenant.store?.vendedor));
               }
 
               // Em telas grandes (web), centraliza o conteúdo num limite de
