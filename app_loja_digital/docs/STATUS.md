@@ -9,6 +9,17 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-20 — Equipe explica como pôr alguém (tarefa L43, Opus)
+
+- Perfil → Equipe: no lugar do aviso curto, os três passos (mandar o endereço da loja,
+  a pessoa entra e toca em "Entrar", digitar o e-mail dela) e **Copiar endereço**.
+  O campo diz "E-mail da pessoa". A regra não mudou: precisa ter entrado na loja com o
+  e-mail confirmado.
+- O endereço copiado (aqui e no "Clientes" vazio) é o do site aberto
+  (`lib/core/endereco_da_loja.dart`): `lojas.inforizz.com` só funciona depois do DNS.
+  Fora do site, continua o domínio da plataforma. Testes:
+  `test/endereco_e_equipe_test.dart` (4).
+
 ### Rodada 2026-12-19 — tela "Clientes": a loja vê só os dela (tarefa L33, Opus)
 
 - Perfil → Administração → **Clientes**, para o dono e para quem tem a permissão nova
