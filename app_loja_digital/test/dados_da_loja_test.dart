@@ -6,7 +6,6 @@ import 'package:app_loja_digital/models/vendedor.dart';
 import 'package:app_loja_digital/screens/dados_da_loja/dados_da_loja_screen.dart';
 import 'package:app_loja_digital/screens/home/components/rodape_da_loja.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const cpfValido = '52998224725';
@@ -115,6 +114,18 @@ void main() {
         MaterialApp(home: Scaffold(body: RodapeDaLoja(ju(doc: '11111111111')))),
       );
       expect(find.byType(Text), findsNothing);
+    });
+  });
+
+  group('só o dono', () {
+    testWidgets('quem não é dono não vê o formulário', (t) async {
+      await t.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: CorpoDosDadosDaLoja(dono: false)),
+        ),
+      );
+      expect(find.byType(FormularioDoVendedor), findsNothing);
+      expect(find.textContaining('Só o dono'), findsOneWidget);
     });
   });
 

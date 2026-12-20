@@ -24,19 +24,42 @@ class DadosDaLojaScreen extends StatelessWidget {
     final vendedor = context.watch<TenantManager>().store?.vendedor;
     return Scaffold(
       appBar: AppBar(title: const Text('Dados da loja')),
-      body:
-          dono
-              ? FormularioDoVendedor(
-                key: ValueKey(vendedor == null),
-                inicial: vendedor,
-                gravar: gravarNoFirestore,
-              )
-              : const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text('Só o dono da loja preenche os dados da loja.'),
-                ),
-              ),
+      body: CorpoDosDadosDaLoja(
+        dono: dono,
+        vendedor: vendedor,
+        gravar: gravarNoFirestore,
+      ),
+    );
+  }
+}
+
+/// O que a tela mostra: o formulário para o dono; para os outros, o aviso.
+class CorpoDosDadosDaLoja extends StatelessWidget {
+  const CorpoDosDadosDaLoja({
+    super.key,
+    required this.dono,
+    this.vendedor,
+    this.gravar = DadosDaLojaScreen.gravarNoFirestore,
+  });
+
+  final bool dono;
+  final Vendedor? vendedor;
+  final Future<void> Function(Map<String, dynamic> vendedor) gravar;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!dono) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('Só o dono da loja preenche os dados da loja.'),
+        ),
+      );
+    }
+    return FormularioDoVendedor(
+      key: ValueKey(vendedor == null),
+      inicial: vendedor,
+      gravar: gravar,
     );
   }
 }
