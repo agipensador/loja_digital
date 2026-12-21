@@ -1,20 +1,23 @@
-import 'package:app_loja_digital/helpers/br_format.dart';
-import 'package:app_loja_digital/common/store_image.dart';
-import 'package:app_loja_digital/models/item_size.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
+import 'package:app_loja_digital/models/tenant_manager.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
+import 'package:app_loja_digital/screens/stock/cartao_de_estoque.dart';
+import 'package:app_loja_digital/services/estoque_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 enum _StockFilter { all, low, out }
 
 class StockPanelScreen extends StatefulWidget {
-  const StockPanelScreen({super.key, this.initialLocationId});
+  const StockPanelScreen({super.key, this.initialLocationId, this.gravador});
 
   /// Abre direto numa unidade (ex.: vindo do alerta de estoque baixo).
   final String? initialLocationId;
+
+  /// Banco do estoque; o teste passa um falso.
+  final GravadorDeEstoque? gravador;
 
   @override
   State<StockPanelScreen> createState() => _StockPanelScreenState();
@@ -23,6 +26,19 @@ class StockPanelScreen extends StatefulWidget {
 class _StockPanelScreenState extends State<StockPanelScreen> {
   _StockFilter _filter = _StockFilter.all;
   late String? _locationId = widget.initialLocationId;
+  late final GravadorDeEstoque _gravador =
+      widget.gravador ?? EstoqueFirestore();
+
+  /// Quem fez um movimento: "Você", o nome na equipe (o dono vê a lista)
+  /// ou "Equipe".
+  String _nomeDe(String uid) {
+    if (uid.isEmpty) return 'Equipe';
+    if (uid == context.read<UserManager>().user?.id) return 'Você';
+    for (final s in context.read<TenantManager>().staff) {
+      if (s.uid == uid && s.name.isNotEmpty) return s.name;
+    }
+    return 'Equipe';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -110,10 +126,13 @@ class _StockPanelScreenState extends State<StockPanelScreen> {
                     ? const Center(child: Text('Nenhum produto aqui.'))
                     : ListView.builder(
                         itemCount: visible.length,
-                        itemBuilder: (_, i) => _StockProductTile(
-                          visible[i],
+                        itemBuilder: (_, i) => CartaoDeEstoque(
+                          key: ValueKey(visible[i].id),
+                          produto: visible[i],
                           locationId: locationId,
-                          onChanged: () => setState(() {}),
+                          gravador: _gravador,
+                          nomeDe: _nomeDe,
+                          aoMudar: () => setState(() {}),
                         ),
                       ),
               ),
@@ -197,144 +216,6 @@ class _Chip extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _StockProductTile extends StatefulWidget {
-  const _StockProductTile(this.product,
-      {required this.locationId, required this.onChanged});
-  final Product product;
-  final String locationId;
-  final VoidCallback onChanged;
-
-  @override
-  State<_StockProductTile> createState() => _StockProductTileState();
-}
-
-class _StockProductTileState extends State<_StockProductTile> {
-  Product get p => widget.product;
-  String get loc => widget.locationId;
-
-  Future<void> _changeStock(ItemSize size, int delta) async {
-    size.setStockAt(loc, size.stockAt(loc) + delta);
-    setState(() {});
-    widget.onChanged();
-    await p.updateStock();
-  }
-
-  Future<void> _changeThreshold(int delta) async {
-    await p.setLowStockThreshold(p.lowStockThreshold + delta);
-    setState(() {});
-    widget.onChanged();
-  }
-
-  Widget _badge() {
-    if (!p.hasStockAt(loc)) {
-      return const _Tag('Esgotado', Colors.red);
-    }
-    if (p.isLowStockAt(loc)) {
-      return const _Tag('Estoque baixo', Colors.orange);
-    }
-    return const _Tag('OK', Colors.green);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final primaryColor = Theme.of(context).primaryColor;
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: ExpansionTile(
-        leading: SizedBox(
-          width: 44,
-          height: 44,
-          child: StoreImage(p.coverThumb),
-        ),
-        title: Text(p.name),
-        subtitle: Row(
-          children: <Widget>[
-            Text('Total: ${p.stockAt(loc)}'),
-            const SizedBox(width: 8),
-            _badge(),
-          ],
-        ),
-        children: <Widget>[
-          for (final size in p.sizes)
-            ListTile(
-              dense: true,
-              title: Text(size.name.isEmpty ? 'Único' : size.name),
-              subtitle: Text(Br.money(size.price)),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  IconButton(
-                    icon: const Icon(Icons.remove_circle_outline),
-                    color: Colors.red,
-                    onPressed: () => _changeStock(size, -1),
-                  ),
-                  SizedBox(
-                    width: 32,
-                    child: Text('${size.stockAt(loc)}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold)),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.add_circle_outline),
-                    color: primaryColor,
-                    onPressed: () => _changeStock(size, 1),
-                  ),
-                  TextButton(
-                    onPressed: () => _changeStock(size, 10),
-                    child: const Text('+10'),
-                  ),
-                ],
-              ),
-            ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
-            child: Row(
-              children: <Widget>[
-                const Expanded(
-                  child: Text('Alertar quando o total ficar ≤'),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.remove),
-                  onPressed: () => _changeThreshold(-1),
-                ),
-                Text('${p.lowStockThreshold}',
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.bold)),
-                IconButton(
-                  icon: const Icon(Icons.add),
-                  onPressed: () => _changeThreshold(1),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag(this.text, this.color);
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withAlpha(40),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(text,
-          style: TextStyle(
-              color: color, fontSize: 11, fontWeight: FontWeight.bold)),
     );
   }
 }
