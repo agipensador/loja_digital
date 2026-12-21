@@ -3,7 +3,7 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { defineString } from 'firebase-functions/params';
-import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onDocumentWritten, onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
 import { onCall } from 'firebase-functions/v2/https';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { desconectar, ErroConexao, guardarChave, pedirConexao } from './a2/conexao';
@@ -11,6 +11,8 @@ import { aoGravarOferta } from './a2/enviar_oferta';
 import { FirestoreConexao } from './a2/firestore_conexao';
 import { PortasFirebase } from './a2/firestore_envio';
 import { paraHttpsError } from './erros_http';
+import { FirestoreEstoque } from './estoque/firestore_estoque';
+import { registrarMudanca } from './estoque/registrar';
 import { criarLoja as criarLojaCaso } from './loja/criar_loja';
 import { FirestoreLojas } from './loja/firestore_lojas';
 import { ErroLoja } from './loja/regras';
@@ -130,6 +132,36 @@ export const enviarOfertaAoA2 = onDocumentWritten(
       }
     } catch (e) {
       console.error(`a2: ${id} erro inesperado`, e instanceof Error ? e.message : e);
+    }
+  },
+);
+
+/**
+ * História do estoque (L38). Cada gravação em um produto vira um documento
+ * por variante e unidade que mudou (`stockMoves`) e a soma do mês de São
+ * Paulo (`stockMonths`). Mudança só de preço muda o valor, sem movimento.
+ *
+ * `retry: true`: se o banco falhar, o Firebase entrega o mesmo evento de
+ * novo, e a marca `stockEventos/{id do evento}` (na mesma transação) faz
+ * ele contar uma vez só. Nunca grava no produto, então não dispara a si mesma.
+ */
+export const registrarEstoque = onDocumentWrittenWithAuthContext(
+  { document: 'stores/{storeId}/products/{productId}', region: REGIAO, retry: true },
+  async (evento) => {
+    const { storeId, productId } = evento.params;
+    const r = await registrarMudanca(new FirestoreEstoque(getFirestore()), storeId, {
+      productId,
+      eventoId: evento.id,
+      em: new Date(evento.time),
+      por: evento.authId || evento.authType || 'desconhecido',
+      antes: evento.data?.before.exists ? evento.data.before.data() : undefined,
+      depois: evento.data?.after.exists ? evento.data.after.data() : undefined,
+    });
+    if (r.registrado) {
+      const { motivo, movimentos, mes } = r.resultado;
+      console.log(`estoque: ${storeId}/${productId} ${motivo}, ${movimentos.length} movimento(s) em ${mes}`);
+    } else if (r.motivo === 'ja_contado') {
+      console.log(`estoque: ${storeId}/${productId} evento ${evento.id} já contado`);
     }
   },
 );

@@ -9,6 +9,50 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-21 — história do estoque no servidor (tarefa L38, Opus)
+
+- Função nova `registrarEstoque` (gatilho em
+  `stores/{id}/products/{pid}`, `functions/src/estoque/`): compara o produto
+  antes e depois, por variante e unidade, e grava um documento por número
+  que mudou em `stockMoves/{evento}-{n}` (`productId`, `nome`, `variante`,
+  `locationId`, `antes`, `depois`, `delta`, `motivo`, `por`, `em` e `ordem` =
+  "<produto>|<hora ISO>|<id>", para o histórico de um produto sem índice
+  composto) e soma o mês de São Paulo em `stockMonths/{aaaa-mm}` (`entrou`,
+  `vendeu`, `perdeu`, `variacaoDoValorEmCentavos`) e em
+  `stockMonths/{aaaa-mm}/produtos/{pid}` (`nome`, `entrou`, `vendeu`,
+  `perdeu`). Revisão: valor em centavos inteiros (a soma em reais virava
+  dízima) e um documento por produto (um mapa no mês estouraria com milhares
+  de produtos).
+- Motivo: o app grava `mudanca {id, motivo}` junto com `sizes` (a partir da
+  L39). Sem `mudanca`, com motivo desconhecido ou o mesmo `id` de antes:
+  `correcao`. Produto novo sem `mudanca`: `entrada`. Excluir (`deleted` ou
+  apagar): `produto_excluido`, fora das somas, só baixa o valor; voltar da
+  lixeira: `produto_restaurado`.
+- Somas: `entrada` em `entrou`; só `venda_balcao` e `venda_site` em
+  `vendeu`, e `cancelamento` desconta; `perda` em `perdeu`. As três têm
+  sinal: o "Desfazer" do painel grava o mesmo motivo ao contrário e a soma
+  volta. `importacao` só soma o que entrou.
+  Correção não soma. Mudança só de preço muda o valor, sem movimento.
+  Variante renomeada na mesma posição não vira saída e entrada (só quando o
+  número de variantes é o mesmo).
+- Conferido no emulador de funções (21/12): criar, vender, dar entrada,
+  mudar preço, corrigir e excluir deram 5 movimentos, o mês com 15 entradas
+  e 3 vendas, e o valor de volta a zero.
+- Ainda aberto (revisão, leve): numa importação grande todas as gravações
+  disputam o documento do mês; o Firebase repete e nada se perde, mas
+  demora e gasta mais execuções.
+- Uma vez por evento: a marca `stockEventos/{id do evento}` entra na mesma
+  transação; `retry: true` refaz o que falhou sem contar duas vezes.
+- `por` = uid de quem gravou, vindo do evento (ou o tipo, sem uid).
+- Regras: `stockMoves` e `stockMonths` lidos pelo dono e por quem tem
+  `stock`; ninguém grava. `stockEventos`: ninguém. Quem tem `stock` passa a
+  poder gravar `mudanca`.
+- Só conta do dia em que a função for ao ar; o passado não é refeito.
+- **Publicar (dono):** funções e regras. Sem as regras novas, o painel de
+  estoque da L39 não consegue gravar `mudanca` pela permissão de estoque.
+- Testes: `functions/test/estoque.test.ts`; regras em
+  `test_rules/regras.test.mjs` ("história do estoque (L38)").
+
 ### Rodada 2026-12-20 — dados da loja no rodapé (tarefa L41, Opus)
 
 - Perfil → **Dados da loja** (só o dono; também é o 4º item dos Primeiros
