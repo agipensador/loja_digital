@@ -70,6 +70,11 @@ export interface RegistroDoMovimento extends Movimento {
   /** Id do documento em `stockMoves`: `<evento>-<n>`. */
   id: string;
   productId: string;
+  /**
+   * `<produto>|<hora ISO>|<id>`: o histórico de um produto, do mais novo
+   * ao mais velho, com o índice automático de um campo só (L39).
+   */
+  ordem: string;
   nome: string;
   motivo: Motivo;
   por: string;
@@ -83,9 +88,12 @@ export interface Resultado {
   movimentos: RegistroDoMovimento[];
   /** Soma do mês inteiro deste evento. */
   soma: SomaDoMes;
-  /** Em reais, arredondado ao centavo. */
-  variacaoDoValor: number;
-  /** Para `produtos.{pid}`; `undefined` quando o evento não soma nada. */
+  /**
+   * Em centavos inteiros: somado no banco com `increment`, o centavo não
+   * vira dízima (revisão da L38).
+   */
+  variacaoDoValorEmCentavos: number;
+  /** Para `produtos/{pid}` do mês; `undefined` quando o evento não soma nada. */
   produto: ({ nome: string } & SomaDoMes) | undefined;
 }
 
@@ -143,8 +151,12 @@ export function parear(
       par.set(i, j);
     }
   });
+  // Pela posição só quando o número de variantes é o mesmo: se uma saiu e
+  // outra foi renomeada na mesma gravação, a posição já não diz quem é quem
+  // (revisão da L38), e vale saída de uma e entrada da outra.
   depois.forEach((_, i) => {
-    if (par.has(i) || i >= antes.length || usadasAntes.has(i)) return;
+    if (antes.length !== depois.length) return;
+    if (par.has(i) || usadasAntes.has(i)) return;
     usadasAntes.add(i);
     par.set(i, i);
   });
@@ -174,15 +186,13 @@ export function movimentos(antes: Variante[], depois: Variante[]): Movimento[] {
   return lista;
 }
 
-const centavos = (v: number) => Math.round(v * 100) / 100;
-
-/** Preço × quantidade de todas as variantes e unidades. */
-export function valorDoEstoque(variantes: Variante[]): number {
+/** Preço × quantidade de todas as variantes e unidades, em centavos. */
+export function valorEmCentavos(variantes: Variante[]): number {
   let total = 0;
   for (const v of variantes) {
-    for (const q of Object.values(v.estoque)) total += v.preco * q;
+    for (const q of Object.values(v.estoque)) total += Math.round(v.preco * 100) * q;
   }
-  return centavos(total);
+  return total;
 }
 
 function lerMudanca(doc: DocumentoDoProduto | undefined): { id: string; motivo: MotivoDoApp } | undefined {
@@ -214,27 +224,32 @@ export function motivoDoEvento(
 }
 
 /**
- * Quanto um movimento soma no mês. Entrada e importação contam o que
- * entrou; venda (balcão ou site) conta o que saiu e o cancelamento desconta
- * da venda; perda conta o que saiu. Correção, exclusão e restauração não
- * somam (só mexem no valor).
+ * Quanto um movimento soma no mês. Entrada conta o que entrou; venda
+ * (balcão ou site) e perda contam o que saiu. As três têm sinal: o
+ * "Desfazer" do painel (L39) grava o mesmo motivo com a diferença ao
+ * contrário, e a soma do mês volta ao que era. Importação só conta o que
+ * entrou (planilha que baixa o número é acerto, não saída). Cancelamento
+ * desconta da venda. Correção, exclusão e restauração não somam (só mexem
+ * no valor).
  */
 export function somar(motivo: Motivo, delta: number): SomaDoMes {
   const soma = { entrou: 0, vendeu: 0, perdeu: 0 };
   switch (motivo) {
     case 'entrada':
+      soma.entrou = delta;
+      break;
     case 'importacao':
       soma.entrou = Math.max(delta, 0);
       break;
     case 'venda_balcao':
     case 'venda_site':
-      soma.vendeu = Math.max(-delta, 0);
+      soma.vendeu = -delta;
       break;
     case 'cancelamento':
       soma.vendeu = -Math.max(delta, 0);
       break;
     case 'perda':
-      soma.perdeu = Math.max(-delta, 0);
+      soma.perdeu = -delta;
       break;
     default:
       break;
@@ -267,8 +282,8 @@ export function calcular(evento: Evento): Resultado | undefined {
   const antes = estoqueQueConta(evento.antes);
   const depois = estoqueQueConta(evento.depois);
   const lista = movimentos(antes, depois);
-  const variacaoDoValor = centavos(valorDoEstoque(depois) - valorDoEstoque(antes));
-  if (lista.length === 0 && variacaoDoValor === 0) return undefined;
+  const variacaoDoValorEmCentavos = valorEmCentavos(depois) - valorEmCentavos(antes);
+  if (lista.length === 0 && variacaoDoValorEmCentavos === 0) return undefined;
 
   const motivo = motivoDoEvento(evento.antes, evento.depois);
   const nome = nomeDoProduto(evento.depois) || nomeDoProduto(evento.antes);
@@ -278,10 +293,12 @@ export function calcular(evento: Evento): Resultado | undefined {
     soma.entrou += s.entrou;
     soma.vendeu += s.vendeu;
     soma.perdeu += s.perdeu;
+    const id = `${evento.eventoId}-${n}`;
     return {
       ...m,
-      id: `${evento.eventoId}-${n}`,
+      id,
       productId: evento.productId,
+      ordem: `${evento.productId}|${evento.em.toISOString()}|${id}`,
       nome,
       motivo,
       por: evento.por,
@@ -294,7 +311,7 @@ export function calcular(evento: Evento): Resultado | undefined {
     motivo,
     movimentos: registros,
     soma,
-    variacaoDoValor,
+    variacaoDoValorEmCentavos,
     produto: somou ? { nome, ...soma } : undefined,
   };
 }

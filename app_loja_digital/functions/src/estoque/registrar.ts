@@ -34,6 +34,7 @@ export function escritasDoEvento(storeId: string, r: Resultado): Escrita[] {
     juntar: false,
     dados: {
       productId: m.productId,
+      ordem: m.ordem,
       nome: m.nome,
       variante: m.variante,
       locationId: m.locationId,
@@ -45,24 +46,31 @@ export function escritasDoEvento(storeId: string, r: Resultado): Escrita[] {
       em: m.em,
     },
   }));
-  const mes: Record<string, unknown> = {
-    entrou: new Somar(r.soma.entrou),
-    vendeu: new Somar(r.soma.vendeu),
-    perdeu: new Somar(r.soma.perdeu),
-    variacaoDoValor: new Somar(r.variacaoDoValor),
-  };
+  const caminhoDoMes = `stores/${storeId}/stockMonths/${r.mes}`;
+  escritas.push({
+    caminho: caminhoDoMes,
+    juntar: true,
+    dados: {
+      entrou: new Somar(r.soma.entrou),
+      vendeu: new Somar(r.soma.vendeu),
+      perdeu: new Somar(r.soma.perdeu),
+      variacaoDoValorEmCentavos: new Somar(r.variacaoDoValorEmCentavos),
+    },
+  });
+  // Um documento por produto, e não um mapa no mês: uma loja com milhares
+  // de produtos estouraria o limite de um documento (revisão da L38).
   if (r.produto) {
-    const pid = r.movimentos[0].productId;
-    mes.produtos = {
-      [pid]: {
+    escritas.push({
+      caminho: `${caminhoDoMes}/produtos/${r.movimentos[0].productId}`,
+      juntar: true,
+      dados: {
         nome: r.produto.nome,
         entrou: new Somar(r.produto.entrou),
         vendeu: new Somar(r.produto.vendeu),
         perdeu: new Somar(r.produto.perdeu),
       },
-    };
+    });
   }
-  escritas.push({ caminho: `stores/${storeId}/stockMonths/${r.mes}`, juntar: true, dados: mes });
   return escritas;
 }
 

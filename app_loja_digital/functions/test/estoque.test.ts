@@ -116,6 +116,16 @@ describe('o que mudou em cada variante e unidade', () => {
     assert.deepEqual(movimentos(antes, depois), []);
   });
 
+  it('uma variante sai e outra é renomeada na mesma gravação: sem trocar de lugar', () => {
+    const antes = lerVariantes([tamanho('A', 10, { principal: 5 }), tamanho('B', 10, { principal: 3 })]);
+    const depois = lerVariantes([tamanho('B2', 10, { principal: 3 })]);
+    assert.deepEqual(movimentos(antes, depois), [
+      { variante: 'B2', locationId: 'principal', antes: 0, depois: 3, delta: 3 },
+      { variante: 'A', locationId: 'principal', antes: 5, depois: 0, delta: -5 },
+      { variante: 'B', locationId: 'principal', antes: 3, depois: 0, delta: -3 },
+    ]);
+  });
+
   it('variante apagada com estoque é uma saída', () => {
     const antes = lerVariantes([tamanho('P', 10, { principal: 1 }), tamanho('G', 10, { principal: 2 })]);
     const depois = lerVariantes([tamanho('P', 10, { principal: 1 })]);
@@ -168,12 +178,13 @@ describe('calcular um evento', () => {
     )!;
     assert.equal(r.mes, '2026-12');
     assert.deepEqual(r.soma, { entrou: 0, vendeu: 3, perdeu: 0 });
-    assert.equal(r.variacaoDoValor, -30);
+    assert.equal(r.variacaoDoValorEmCentavos, -3000);
     assert.deepEqual(r.produto, { nome: 'Linha azul', entrou: 0, vendeu: 3, perdeu: 0 });
     assert.deepEqual(r.movimentos, [
       {
         id: 'ev1-0',
         productId: 'p1',
+        ordem: 'p1|2026-12-21T15:00:00.000Z|ev1-0',
         nome: 'Linha azul',
         variante: 'Único',
         locationId: 'principal',
@@ -203,11 +214,26 @@ describe('calcular um evento', () => {
     assert.deepEqual(com('correcao', 0), { entrou: 0, vendeu: 0, perdeu: 0 });
   });
 
+  it('o "Desfazer" (mesmo motivo, diferença ao contrário) desconta a soma', () => {
+    const com = (motivo: string, q: number) =>
+      calcular(
+        evento(
+          produto({ mudanca: mudanca('a', 'entrada') }),
+          produto({ sizes: [tamanho('Único', 10, { principal: q })], mudanca: mudanca('b', motivo) }),
+        ),
+      )!.soma;
+    assert.deepEqual(com('entrada', 2), { entrou: -3, vendeu: 0, perdeu: 0 });
+    assert.deepEqual(com('venda_balcao', 8), { entrou: 0, vendeu: -3, perdeu: 0 });
+    assert.deepEqual(com('perda', 6), { entrou: 0, vendeu: 0, perdeu: -1 });
+    // Planilha que baixa o número é acerto: não desconta a entrada.
+    assert.deepEqual(com('importacao', 2), { entrou: 0, vendeu: 0, perdeu: 0 });
+  });
+
   it('correção não entra em produtos do mês, mas mexe no valor', () => {
     const r = calcular(evento(produto(), produto({ sizes: [tamanho('Único', 10, { principal: 4 })] })))!;
     assert.equal(r.motivo, 'correcao');
     assert.equal(r.produto, undefined);
-    assert.equal(r.variacaoDoValor, -10);
+    assert.equal(r.variacaoDoValorEmCentavos, -1000);
     assert.equal(r.movimentos.length, 1);
   });
 
@@ -215,7 +241,7 @@ describe('calcular um evento', () => {
     const r = calcular(evento(undefined, produto({ sizes: [tamanho('P', 2.5, { principal: 4, centro: 1 })] })))!;
     assert.equal(r.motivo, 'entrada');
     assert.deepEqual(r.soma, { entrou: 5, vendeu: 0, perdeu: 0 });
-    assert.equal(r.variacaoDoValor, 12.5);
+    assert.equal(r.variacaoDoValorEmCentavos, 1250);
     assert.deepEqual(
       r.movimentos.map((m) => [m.id, m.locationId, m.delta]),
       [
@@ -230,7 +256,7 @@ describe('calcular um evento', () => {
     assert.equal(r.motivo, 'produto_excluido');
     assert.deepEqual(r.soma, { entrou: 0, vendeu: 0, perdeu: 0 });
     assert.equal(r.produto, undefined);
-    assert.equal(r.variacaoDoValor, -50);
+    assert.equal(r.variacaoDoValorEmCentavos, -5000);
     assert.equal(r.movimentos[0].delta, -5);
   });
 
@@ -242,7 +268,7 @@ describe('calcular um evento', () => {
   it('mudança só de preço muda o valor, sem movimento', () => {
     const r = calcular(evento(produto(), produto({ sizes: [tamanho('Único', 12.3, { principal: 5 })] })))!;
     assert.deepEqual(r.movimentos, []);
-    assert.equal(r.variacaoDoValor, 11.5);
+    assert.equal(r.variacaoDoValorEmCentavos, 1150);
     assert.equal(r.produto, undefined);
   });
 
@@ -254,7 +280,7 @@ describe('calcular um evento', () => {
     const r = calcular(
       evento(produto({ sizes: [tamanho('Único', 0.1, { principal: 1 })] }), produto({ sizes: [tamanho('Único', 0.1, { principal: 3 })] })),
     )!;
-    assert.equal(r.variacaoDoValor, 0.2);
+    assert.equal(r.variacaoDoValorEmCentavos, 20);
   });
 });
 
@@ -278,9 +304,15 @@ describe('registrar no banco', () => {
       entrou: 0,
       vendeu: 3,
       perdeu: 0,
-      variacaoDoValor: -30,
-      produtos: { p1: { nome: 'Linha azul', entrou: 0, vendeu: 3, perdeu: 0 } },
+      variacaoDoValorEmCentavos: -3000,
     });
+    assert.deepEqual(banco.docs.get('stores/armarinhosdaju/stockMonths/2026-12/produtos/p1'), {
+      nome: 'Linha azul',
+      entrou: 0,
+      vendeu: 3,
+      perdeu: 0,
+    });
+    assert.equal(mov.ordem, 'p1|2026-12-21T15:00:00.000Z|ev1-0');
   });
 
   it('o mesmo evento duas vezes conta uma', async () => {
@@ -297,8 +329,13 @@ describe('registrar no banco', () => {
     await registrarMudanca(banco, 'armarinhosdaju', { ...venda(), eventoId: 'ev2' });
     const mes = banco.docs.get('stores/armarinhosdaju/stockMonths/2026-12')!;
     assert.equal(mes.vendeu, 6);
-    assert.equal(mes.variacaoDoValor, -60);
-    assert.deepEqual(mes.produtos, { p1: { nome: 'Linha azul', entrou: 0, vendeu: 6, perdeu: 0 } });
+    assert.equal(mes.variacaoDoValorEmCentavos, -6000);
+    assert.deepEqual(banco.docs.get('stores/armarinhosdaju/stockMonths/2026-12/produtos/p1'), {
+      nome: 'Linha azul',
+      entrou: 0,
+      vendeu: 6,
+      perdeu: 0,
+    });
   });
 
   it('sem mudança de estoque nem de valor não grava nada', async () => {
@@ -313,6 +350,6 @@ describe('registrar no banco', () => {
     const banco = new Banco();
     await registrarMudanca(banco, 'armarinhosdaju', evento(produto(), produto({ sizes: [tamanho('Único', 11, { principal: 5 })] })));
     assert.deepEqual([...banco.docs.keys()], ['stores/armarinhosdaju/stockMonths/2026-12']);
-    assert.equal(banco.docs.get('stores/armarinhosdaju/stockMonths/2026-12')!.variacaoDoValor, 5);
+    assert.equal(banco.docs.get('stores/armarinhosdaju/stockMonths/2026-12')!.variacaoDoValorEmCentavos, 500);
   });
 });
