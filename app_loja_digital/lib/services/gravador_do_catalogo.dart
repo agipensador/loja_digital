@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:app_loja_digital/models/importacao_do_catalogo.dart';
+import 'package:app_loja_digital/models/mudanca_de_estoque.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -31,10 +32,12 @@ class DestinoFirestore implements DestinoDoCatalogo {
   final ProductManager produtos;
 
   @override
-  Future<void> criar(Product produto) => produto.criarDeUmaVez();
+  Future<void> criar(Product produto) =>
+      produto.criarDeUmaVez(motivo: MotivoDeEstoque.importacao);
 
   @override
-  Future<void> atualizar(Product produto) => produto.save();
+  Future<void> atualizar(Product produto) =>
+      produto.save(motivo: MotivoDeEstoque.importacao);
 
   @override
   void mostrar(Product produto) => produtos.update(produto);

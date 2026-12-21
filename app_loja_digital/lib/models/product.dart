@@ -5,6 +5,7 @@ import 'package:app_loja_digital/services/image_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:app_loja_digital/models/item_size.dart';
+import 'package:app_loja_digital/models/mudanca_de_estoque.dart';
 import 'package:flutter/material.dart';
 
 class Product extends ChangeNotifier {
@@ -210,7 +211,10 @@ class Product extends ChangeNotifier {
   }
 
   /// Campos gravados pelo [save] e pelo [criarDeUmaVez] (sem as fotos).
-  Map<String, dynamic> _dados() => {
+  /// `mudanca` diz ao servidor por que o estoque mudou (L38/L39): produto
+  /// novo é entrada, editar é correção, e a importação diz `importacao`.
+  Map<String, dynamic> _dados(MotivoDeEstoque motivo) => {
+    'mudanca': novaMudanca(motivo),
     'name': name,
     'description': description,
     'category': category,
@@ -227,9 +231,12 @@ class Product extends ChangeNotifier {
     'updatedAt': FieldValue.serverTimestamp(),
   };
 
-  Future<void> save() async {
+  Future<void> save({MotivoDeEstoque? motivo}) async {
     loading = true;
-    final data = _dados();
+    final data = _dados(
+      motivo ??
+          (id == null ? MotivoDeEstoque.entrada : MotivoDeEstoque.correcao),
+    );
 
     if (id == null) {
       final doc = await Tenant.col('products').add(data);
@@ -282,12 +289,14 @@ class Product extends ChangeNotifier {
   /// sobem e só então o documento é criado, já com elas. Se cair no meio,
   /// não fica produto pela metade (e quem só pode cadastrar não precisaria
   /// editar para completar). O [id] só é preenchido depois de gravar.
-  Future<void> criarDeUmaVez() async {
+  Future<void> criarDeUmaVez({
+    MotivoDeEstoque motivo = MotivoDeEstoque.entrada,
+  }) async {
     final ref = Tenant.col('products').doc();
     final (fotos, miniaturas) = await _subirFotos(
       Tenant.storageFolder('products').child(ref.id),
     );
-    await ref.set({..._dados(), 'images': fotos, 'thumbs': miniaturas});
+    await ref.set({..._dados(motivo), 'images': fotos, 'thumbs': miniaturas});
     id = ref.id;
     images = fotos;
     thumbs = miniaturas;

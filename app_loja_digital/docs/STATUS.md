@@ -9,6 +9,42 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-21 — painel de estoque com motivo (tarefa L39, Opus)
+
+- Perfil → Estoque: em cada variante, **Entrada** e **Venda no balcão** pedem
+  a quantidade; **Mais** traz **Perda** e **Correção** (digita o número
+  certo). O cartão (`CartaoDeEstoque`) substitui os botões −1/+1/+10.
+- Cada mudança é uma transação (`EstoqueFirestore.mudar`) que lê o estoque
+  **do banco**, soma a diferença e grava `sizes` e `mudanca {id, motivo}`
+  juntos: duas pessoas mexendo juntas somam, não vale a última tela. Venda
+  ou perda maior que o estoque: "Só há N em estoque.". Variante ou produto
+  apagado no meio: diz e não grava. Sem rede (20 s): "Sem conexão. A
+  mudança não foi gravada".
+- **Desfazer** por 5 segundos grava o contrário com o mesmo motivo (o
+  servidor soma com sinal, então o mês volta ao que era). Revisão: o
+  desfazer guarda produto, variante e unidade da mudança e não depende do
+  cartão (a lista reordena por estoque e o cartão era refeito, e o toque não
+  fazia nada); a lista acha o cartão pela chave e ele não fecha ao mudar de
+  lugar. Servidor sem resposta em 20 s: "Confira no Histórico se a mudança
+  entrou antes de lançar de novo" (o tempo esgotado não cancela a
+  transação); outros erros: "Nada mudou; tente de novo".
+- **Histórico** no cartão: os últimos 30 movimentos (`stockMoves` da L38,
+  pelo campo `ordem`), com motivo, quanto, variante, quem ("Você", o nome na
+  equipe ou "Equipe") e quando.
+- Salvar o produto grava `mudanca` (novo: `entrada`; editar: `correcao`);
+  a importação grava `importacao`.
+- Não mudou: o alerta de estoque baixo e "Pedir reposição".
+- Fora: cancelar pedido ainda devolve o estoque sem `mudanca` (vira
+  correção); entra com o painel de pedidos (L25).
+- **Ainda aberto (revisão, de antes da L39):** a tela de editar produto
+  grava `sizes` inteiro a partir do que carregou. Se alguém vende pelo
+  painel enquanto outra pessoa edita a descrição, salvar a edição volta o
+  número antigo (e o histórico mostra uma correção). Precisa de tarefa
+  própria: editar produto sem regravar o estoque.
+- Testes: `test/painel_de_estoque_test.dart` (20, cartão em 360 px). O
+  teste de "duas ao mesmo tempo" usa um banco falso; a atomicidade é a da
+  transação do Firestore.
+
 ### Rodada 2026-12-21 — história do estoque no servidor (tarefa L38, Opus)
 
 - Função nova `registrarEstoque` (gatilho em
