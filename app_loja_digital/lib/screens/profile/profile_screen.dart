@@ -1,7 +1,6 @@
 import 'package:app_loja_digital/common/entrar_na_loja.dart';
 import 'package:app_loja_digital/models/cadastro_na_loja.dart';
 import 'package:app_loja_digital/models/entrar_com_google.dart';
-import 'package:app_loja_digital/models/payment_manager.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
@@ -157,15 +156,6 @@ class ProfileScreen extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pushNamed('/addresses'),
               ),
-              if (kPagamentoNoSite)
-                ListTile(
-                  leading: Icon(Icons.credit_card, color: primaryColor),
-                  title: const Text('Formas de pagamento'),
-                  subtitle: const Text('Cartões e Pix'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap:
-                      () => Navigator.of(context).pushNamed('/payment_methods'),
-                ),
               if (userManager.adminEnabled) ...[
                 const Divider(),
                 const Padding(
@@ -278,13 +268,6 @@ class ProfileScreen extends StatelessWidget {
                   subtitle: const Text('Receita e pedidos por mês'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).pushNamed('/reports'),
-                ),
-                ListTile(
-                  leading: Icon(Icons.account_balance, color: primaryColor),
-                  title: const Text('Mercado Pago'),
-                  subtitle: const Text('Conectar conta para receber pedidos'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).pushNamed('/mp_connect'),
                 ),
               ],
               const Divider(),

@@ -31,12 +31,8 @@ import 'package:app_loja_digital/screens/a2_publish/a2_publish_screen.dart';
 import 'package:app_loja_digital/screens/appearance/appearance_screen.dart';
 import 'package:app_loja_digital/screens/stock/stock_panel_screen.dart';
 import 'package:app_loja_digital/models/orders_manager.dart';
-import 'package:app_loja_digital/models/payment_manager.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:app_loja_digital/models/theme_manager.dart';
-import 'package:app_loja_digital/services/payment_service.dart';
-import 'package:app_loja_digital/screens/payment_methods/add_card_screen.dart';
-import 'package:app_loja_digital/screens/payment_methods/payment_methods_screen.dart';
 import 'package:app_loja_digital/models/store.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
 import 'package:app_loja_digital/models/tenant_manager.dart';
@@ -57,7 +53,6 @@ import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/screens/product/product_screen.dart';
 import 'package:app_loja_digital/screens/edit_product/edit_product_screen.dart';
 import 'package:app_loja_digital/screens/legal/legal_screen.dart';
-import 'package:app_loja_digital/screens/mp_connect/mp_connect_screen.dart';
 import 'package:app_loja_digital/screens/reports/reports_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -235,16 +230,6 @@ void main() async {
                   addressManager!..updateUser(userManager),
           lazy: false,
         ),
-
-        // PaymentManager depende do UserManager.
-        // Troque FakePaymentService por MercadoPagoService ao integrar o MP.
-        ChangeNotifierProxyProvider<UserManager, PaymentManager>(
-          create: (_) => PaymentManager(FakePaymentService()),
-          update:
-              (_, userManager, paymentManager) =>
-                  paymentManager!..updateUser(userManager),
-          lazy: false,
-        ),
       ],
       child: const MyApp(),
     ),
@@ -352,7 +337,9 @@ Route<dynamic> _rota(RouteSettings settings) {
   }
   // L34: sem pagamento no site, as telas de cartão não abrem nem pelo
   // endereço (vão para o início).
-  switch (rotaAberta(settings.name)) {
+  // L27: /payment_methods, /add_card e /mp_connect saíram (cartão e Mercado
+  // Pago ainda não existem); um endereço antigo cai no default, a vitrine.
+  switch (settings.name) {
     case '/login':
       return MaterialPageRoute(builder: (_) => LoginScreen());
     case '/signup':
@@ -423,10 +410,6 @@ Route<dynamic> _rota(RouteSettings settings) {
       );
     case '/appearance':
       return MaterialPageRoute(builder: (_) => const AppearanceScreen());
-    case '/payment_methods':
-      return MaterialPageRoute(builder: (_) => const PaymentMethodsScreen());
-    case '/add_card':
-      return MaterialPageRoute(builder: (_) => const AddCardScreen());
     case '/subscription':
       return MaterialPageRoute(builder: (_) => const SubscriptionScreen());
     case '/clientes':
@@ -449,8 +432,6 @@ Route<dynamic> _rota(RouteSettings settings) {
       return MaterialPageRoute(builder: (_) => const DeliveryZonesScreen());
     case '/reports':
       return MaterialPageRoute(builder: (_) => const ReportsScreen());
-    case '/mp_connect':
-      return MaterialPageRoute(builder: (_) => const MpConnectScreen());
     case '/base':
     default:
       // Com nome: voltar à vitrine põe `#/` no endereço. Sem ele, o

@@ -225,8 +225,7 @@ class Chatbot {
         '• ${PlanCatalog.appProprioEmBreve}\n'
         '• ${PlatformBilling.trialDays ~/ 30} meses grátis para começar.\n'
         '• Pagando 6 meses: 10% de desconto. 12 meses: 15%.\n'
-        '• Taxa de ${Br.money(PlatformBilling.serviceFee)} por pedido pago '
-        '(a loja escolhe se absorve ou repassa ao cliente).';
+        '• Sem taxa por pedido: o cliente paga por Pix direto à loja.';
   }
 
   static final List<ChatIntent> intents = [
@@ -311,6 +310,10 @@ class Chatbot {
       keywords: [
         'pagar',
         'pagamento',
+        // L27: "como eu pago?" é a pergunta do teste do dono.
+        'como eu pago',
+        'como pago',
+        'onde pago',
         'pix',
         'cartao',
         'credito',
@@ -767,10 +770,10 @@ class Chatbot {
       ],
       answer:
           (c) => ChatAnswer(
-            'As vendas caem direto na conta Mercado Pago da loja (Perfil → '
-            '"Conectar Mercado Pago"). O Mercado Pago desconta as tarifas dele, e '
-            'a plataforma retém ${Br.money(PlatformBilling.serviceFee)} por '
-            'pedido. O relatório financeiro mostra tudo por mês.',
+            'No Pix direto, o valor cai na sua conta e não há taxa por pedido. '
+            'Por enquanto o pedido chega no WhatsApp da loja e você combina o '
+            'pagamento com o cliente. Mercado Pago e cartão ainda não estão '
+            'na plataforma.',
           ),
     ),
     ChatIntent(
@@ -889,8 +892,9 @@ class Chatbot {
       answer:
           (c) => const ChatAnswer(
             'Sua loja ganha um site com a sua marca, num endereço só seu. Seus '
-            'clientes compram, pagam com Pix ou cartão (o dinheiro cai na sua '
-            'conta Mercado Pago) e escolhem entrega ou retirada. Você controla '
+            'clientes compram, pagam por Pix direto à loja (o dinheiro cai na '
+            'sua conta, sem taxa por pedido) e escolhem entrega ou retirada. '
+            'Você controla '
             'produtos, estoque, entregas e equipe pela própria loja. App próprio '
             'no Android e no iPhone: em breve, no plano com app.',
             related: ['p_precos', 'p_comecar'],
@@ -958,7 +962,7 @@ class Chatbot {
             'branco");\n'
             '• produtos em planilha (Excel, Google Planilhas, CSV ou JSON), se '
             'tiver;\n'
-            '• conta Mercado Pago da loja (para receber as vendas).\n'
+            '• chave Pix da loja (para receber as vendas).\n'
             'No primeiro acesso, a gente te acompanha na configuração.',
             route: '/start_store',
             routeLabel: 'Montar minha loja',
@@ -1234,8 +1238,9 @@ class Chatbot {
     switch (o.status) {
       case Status.pendingPayment:
         lines.add(
-          'O pagamento ainda não foi confirmado. Se você pagou por '
-          'Pix, a confirmação costuma levar alguns minutos.',
+          'O pagamento ainda não foi confirmado. A loja confirma quando '
+          'recebe: se você já pagou, mande o comprovante pelo WhatsApp da '
+          'loja.',
         );
       case Status.preparing:
         lines.add('A loja está separando os seus produtos.');

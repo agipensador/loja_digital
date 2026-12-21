@@ -157,13 +157,13 @@ void main() {
       expect(trechoLoginUnico, trecho);
       final politica = const LegalScreen(LegalDocument.privacy).body;
       expect(politica, contains(trecho));
-      expect(politica, contains('versão 2026-12'));
+      expect(politica, contains('versão 2026-12-21'));
       expect(
         politica,
         contains('cada loja vê apenas os dados de quem entrou nela.'),
       );
       expect(politica, isNot(contains('loja onde você possui conta')));
-      expect(User.currentTermsVersion, '2026-12');
+      expect(User.currentTermsVersion, '2026-12-21');
     });
   });
 
@@ -255,12 +255,11 @@ void main() {
     });
 
     test('sem rede: para antes de gravar e diz para tocar de novo', () async {
-      final banco =
-          _BancoFalso()
-            ..falhas['lerPerfil'] = FirebaseException(
-              plugin: 'cloud_firestore',
-              code: 'unavailable',
-            );
+      final banco = _BancoFalso()
+        ..falhas['lerPerfil'] = FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'unavailable',
+        );
       final r = await CadastroNaLoja(banco).entrar('ju', _ana);
       expect(r, ResultadoDeEntrar.semRede);
       expect(fraseDoResultado(r), contains('toque em "Entrar" de novo'));
@@ -281,12 +280,11 @@ void main() {
     );
 
     test('loja que nega (fora do ar) tem frase própria', () async {
-      final banco =
-          _BancoFalso()
-            ..falhas['criar:ju'] = FirebaseException(
-              plugin: 'cloud_firestore',
-              code: 'permission-denied',
-            );
+      final banco = _BancoFalso()
+        ..falhas['criar:ju'] = FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'permission-denied',
+        );
       final r = await CadastroNaLoja(banco).entrar('ju', _ana);
       expect(r, ResultadoDeEntrar.lojaNaoAceita);
       expect(fraseDoResultado(r), falhaLojaNaoAceita);
@@ -465,10 +463,9 @@ void main() {
     });
 
     test('uma loja falhou: a equipe, o perfil e a conta ficam', () async {
-      final p =
-          _PassosFalsos()
-            ..lojas = ['ju', 'aal']
-            ..falhaEm = 'cadastro:ju';
+      final p = _PassosFalsos()
+        ..lojas = ['ju', 'aal']
+        ..falhaEm = 'cadastro:ju';
       final r = await excluirConta(p);
       expect(r, ResultadoDaExclusao.falhou);
       expect(p.chamadas, ['dono?', 'lojas', 'cadastro:ju']);
@@ -524,21 +521,19 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
-            builder:
-                (context) => TextButton(
-                  onPressed: () async {
-                    resposta = await showDialog<bool>(
-                      context: context,
-                      builder:
-                          (_) => DialogoEntrarNaLoja(
-                            loja: 'Armarinhos da Ju',
-                            nome: 'Ana',
-                            aoEntrar: aoEntrar,
-                          ),
-                    );
-                  },
-                  child: const Text('abrir'),
-                ),
+            builder: (context) => TextButton(
+              onPressed: () async {
+                resposta = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => DialogoEntrarNaLoja(
+                    loja: 'Armarinhos da Ju',
+                    nome: 'Ana',
+                    aoEntrar: aoEntrar,
+                  ),
+                );
+              },
+              child: const Text('abrir'),
+            ),
           ),
         ),
       );

@@ -10,6 +10,22 @@ const String trechoLoginUnico =
     'escolheu entrar nela como cliente: o nome, o e-mail e os pedidos feitos '
     'nela.';
 
+/// Termos §3, texto aprovado pelo dono em 14/12 (ficha `LOJA-pix-direto.md`),
+/// sem mudar uma palavra.
+const String termosPedidosEPagamentos =
+    'Os preços, o frete e o prazo de entrega são informados antes de você '
+    'confirmar o pedido. O pagamento é feito por Pix diretamente à loja, que '
+    'confirma o recebimento. A InfoRizz não recebe, não guarda e não repassa '
+    'o valor das compras. Cancelamento, devolução e reembolso são tratados '
+    'com a loja, conforme a legislação do consumidor.';
+
+/// Termos do lojista, no lugar do split e da taxa de R\$ 0,99 (aprovado
+/// pelo dono em 14/12, sem mudar uma palavra).
+const String termosDoLojistaPixDireto =
+    'No Pix direto, o valor cai na sua conta e não há taxa por pedido. Você '
+    'confirma o pagamento no painel e responde pela venda, pela entrega e '
+    'pelo reembolso.';
+
 /// terms/privacy: para o CONSUMIDOR (quem compra na loja).
 /// storeTerms: contrato da plataforma com o LOJISTA (planos, taxas, limites).
 enum LegalDocument { terms, privacy, storeTerms }
@@ -60,7 +76,7 @@ class LegalScreen extends StatelessWidget {
 }
 
 const String _termsText = '''
-Última atualização: 2026.
+Última atualização: dezembro de 2026 (versão $versaoDaPolitica).
 
 1. Aceitação dos termos
 Ao criar uma conta ou usar este aplicativo, você concorda com estes Termos
@@ -71,9 +87,7 @@ Você é responsável por manter a confidencialidade da sua senha e por todas
 as atividades realizadas na sua conta.
 
 3. Pedidos e pagamentos
-Os preços, formas de pagamento e prazos de entrega são informados antes da
-confirmação do pedido. O pagamento é processado por um provedor de
-pagamentos parceiro; a loja é responsável pelo produto vendido.
+$termosPedidosEPagamentos
 
 4. Entrega
 Os prazos e métodos de entrega (Correios, motoboy, transportadora ou
@@ -101,13 +115,13 @@ Coletamos nome, e-mail, endereços de entrega e histórico de pedidos
 necessários para operar sua conta e processar suas compras.
 
 2. Uso dos dados
-Os dados são usados para processar pedidos, entregas, pagamentos e
-comunicação sobre o status da sua compra.
+Os dados são usados para processar pedidos, entregas e comunicação sobre o
+status da sua compra.
 
 3. Compartilhamento
-Compartilhamos apenas os dados necessários com o provedor de pagamentos e
-com o responsável pela entrega do seu pedido. Não vendemos seus dados a
-terceiros.
+O pagamento é direto à loja; não guardamos dados de pagamento.
+Compartilhamos apenas os dados necessários com a loja e com o responsável
+pela entrega do seu pedido. Não vendemos seus dados a terceiros.
 
 4. Armazenamento
 Os dados são armazenados em infraestrutura do Firebase (Google Cloud) com
@@ -125,7 +139,7 @@ disponíveis na loja.
 ''';
 
 const String _storeTermsText = '''
-Última atualização: 2026. Contrato entre a plataforma Inforizz e a loja
+Última atualização: dezembro de 2026 (versão $versaoDaPolitica). Contrato entre a plataforma Inforizz e a loja
 (lojista) que usa o aplicativo e o site.
 
 1. Planos e mensalidade
@@ -140,19 +154,10 @@ const String _storeTermsText = '''
 • A loja pode trocar de plano a qualquer momento pelo app.
 • Formas: Pix (inclusive Pix Automático) ou cartão de crédito recorrente.
 
-2. Taxa de serviço por pedido
-A plataforma retém R\$ 0,99 por pedido pago, em todos os pedidos, no próprio
-pagamento (split do Mercado Pago). Por padrão a loja absorve essa taxa; a
-loja pode optar por repassá-la ao consumidor, somada ao total do pedido.
+2. Recebimento das vendas
+$termosDoLojistaPixDireto
 
-3. Recebimento das vendas
-O valor das vendas cai diretamente na conta Mercado Pago da loja. As tarifas
-do Mercado Pago (Pix, cartão, parcelamento) são cobradas pelo Mercado Pago
-da loja e descontadas do valor recebido; o app informa essas tarifas no
-relatório financeiro. A plataforma não guarda nem repassa o dinheiro das
-vendas.
-
-4. Limites de uso incluídos no plano
+3. Limites de uso incluídos no plano
 Cada plano inclui um volume de uso compatível com o seu valor:
 • Loja única: até 10.000 visitas/mês, 500 produtos e 2 GB de imagens.
 • Multilojas: até 25.000 visitas/mês, 1.500 produtos e 5 GB de imagens.
@@ -167,29 +172,29 @@ chegar nesse teto, novos produtos e fotos ficam pausados (as vendas e as
 visitas continuam) até a loja mudar de plano. O uso do mês fica visível
 para o dono na tela de Assinatura.
 
-5. Período gratuito, avisos, atraso e suspensão
+4. Período gratuito, avisos, atraso e suspensão
 Lojas novas têm 3 meses grátis. Quando o pagamento não for automático,
 avisamos 10 dias antes do vencimento e, nos 3 últimos dias, também por
 WhatsApp. Em caso de atraso, há 5 dias de carência; depois disso o app e o
 site da loja saem do ar para os clientes (não é possível fazer pedidos)
 até a regularização, e voltam automaticamente após o pagamento.
 
-6. Entregas e trocas
+5. Entregas e trocas
 A loja define suas formas de entrega, áreas, dias e valores, e é
 responsável por cumpri-las. Se a loja propuser outra forma de entrega e o
 cliente aceitar, a diferença de valor deve ser devolvida ao cliente (ou
 cobrada dele, se maior).
 
-7. Equipe
+6. Equipe
 O dono da loja pode cadastrar gerentes e funcionários e definir o que cada
 um pode fazer. Gerentes e funcionários não podem alterar nem remover o
 dono.
 
-8. Encerramento
+7. Encerramento
 O dono não exclui a loja diretamente: solicita o encerramento pelo app, e a
 plataforma confirma com ele antes de tirar a loja do ar.
 
-9. Propriedade do software
+8. Propriedade do software
 O aplicativo, o site, o painel e todo o código-fonte, o design e a
 estrutura de dados e servidores são de propriedade exclusiva da Inforizz,
 que os desenvolve e mantém. A loja recebe uma licença de uso, pessoal e
@@ -200,7 +205,7 @@ A loja continua dona da sua marca, logotipo, fotos, textos, produtos e da
 relação com os seus clientes. No encerramento, a loja pode pedir a
 exportação do seu catálogo e dos seus pedidos.
 
-10. Publicação dos apps
+9. Publicação dos apps
 O app com a marca da loja é publicado e atualizado pela Inforizz no Google
 Play e na App Store, e o site fica em endereço da Inforizz ou em domínio
 da loja. A aprovação e os prazos dependem do Google e da Apple. Quando a
