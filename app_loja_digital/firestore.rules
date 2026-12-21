@@ -253,8 +253,25 @@ service cloud.firestore {
            changed().hasOnly(['images', 'thumbs', 'updatedAt'])) ||
           (hasPerm(storeId, 'productsDelete') &&
            changed().hasOnly(['deleted', 'updatedAt'])) ||
+          // `mudanca` diz ao servidor o motivo da mudança de estoque (L38).
           (hasPerm(storeId, 'stock') &&
-           changed().hasOnly(['sizes', 'lowStockThreshold', 'updatedAt']));
+           changed().hasOnly(['sizes', 'lowStockThreshold', 'updatedAt', 'mudanca']));
+      }
+
+      // ---- História do estoque (L38) ----
+      // Só o servidor grava (gatilho no produto). Lê o dono e quem tem a
+      // permissão de estoque; cliente, outra loja e visitante, não.
+      match /stockMoves/{moveId} {
+        allow read: if isOwner(storeId) || hasPerm(storeId, 'stock');
+        allow write: if false;
+      }
+      match /stockMonths/{month} {
+        allow read: if isOwner(storeId) || hasPerm(storeId, 'stock');
+        allow write: if false;
+      }
+      // Marca de evento já contado: só o servidor.
+      match /stockEventos/{eventoId} {
+        allow read, write: if false;
       }
 
       // ---- Seções da home ----

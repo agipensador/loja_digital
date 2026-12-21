@@ -998,3 +998,80 @@ describe('fim da compra pelo WhatsApp (L34)', () => {
     );
   });
 });
+
+describe('história do estoque (L38)', () => {
+  const semRegra = (fn) => env.withSecurityRulesDisabled((c) => fn(c.firestore()));
+  const pôr = (caminho, dados) => semRegra((f) => setDoc(doc(f, caminho), dados));
+  const movimento = { productId: 'p1', nome: 'Blusa', variante: 'M', locationId: 'principal', antes: 5, depois: 2, delta: -3, motivo: 'venda_balcao', por: 'donaB', em: 1 };
+  const mes = { entrou: 0, vendeu: 3, perdeu: 0, variacaoDoValor: -30, produtos: {} };
+  const tamanhos = (estoque) => [{ name: 'M', price: 10, stockByLocation: { principal: estoque } }];
+
+  beforeEach(async () => {
+    await pôr('stores/lojaB/stockMoves/ev1-0', movimento);
+    await pôr('stores/lojaB/stockMonths/2026-12', mes);
+    await pôr('stores/lojaB/stockEventos/ev1', { em: 1 });
+    await pôr('stores/lojaB/staff/estoque', { perms: { stock: true }, locationIds: [] });
+    await pôr('stores/lojaB/staff/vendas', { perms: { orders: true, customers: true }, locationIds: [] });
+    await pôr('users/bia', { name: 'Bia', email: 'bia@x.com' });
+    await pôr('stores/lojaB/customers/bia', { name: 'Bia', email: 'bia@x.com' });
+  });
+
+  const caminhos = ['stores/lojaB/stockMoves/ev1-0', 'stores/lojaB/stockMonths/2026-12'];
+
+  test('a dona, quem tem estoque e o painel leem', async () => {
+    for (const quem of ['donaB', 'estoque', 'admin']) {
+      for (const c of caminhos) await assertSucceeds(getDoc(doc(db(quem), c)));
+      await assertSucceeds(getDocs(collection(db(quem), 'stores/lojaB/stockMoves')));
+      await assertSucceeds(getDocs(collection(db(quem), 'stores/lojaB/stockMonths')));
+    }
+  });
+
+  test('funcionário sem estoque, cliente, outra loja e visitante não leem', async () => {
+    for (const quem of ['vendas', 'func1', 'bia', 'donaA', null]) {
+      for (const c of caminhos) await assertFails(getDoc(doc(db(quem), c)));
+      await assertFails(getDocs(collection(db(quem), 'stores/lojaB/stockMoves')));
+    }
+  });
+
+  test('ninguém grava nem apaga a história, nem a dona nem o painel', async () => {
+    for (const quem of ['donaB', 'estoque', 'admin']) {
+      await assertFails(setDoc(doc(db(quem), 'stores/lojaB/stockMoves/novo'), movimento));
+      await assertFails(updateDoc(doc(db(quem), 'stores/lojaB/stockMoves/ev1-0'), { delta: 0 }));
+      await assertFails(deleteDoc(doc(db(quem), 'stores/lojaB/stockMoves/ev1-0')));
+      await assertFails(setDoc(doc(db(quem), 'stores/lojaB/stockMonths/2026-12'), { vendeu: 0 }));
+      await assertFails(deleteDoc(doc(db(quem), 'stores/lojaB/stockMonths/2026-12')));
+    }
+  });
+
+  test('a marca de evento contado ninguém lê nem grava', async () => {
+    for (const quem of ['donaB', 'estoque', 'admin']) {
+      await assertFails(getDoc(doc(db(quem), 'stores/lojaB/stockEventos/ev1')));
+      await assertFails(deleteDoc(doc(db(quem), 'stores/lojaB/stockEventos/ev1')));
+      await assertFails(setDoc(doc(db(quem), 'stores/lojaB/stockEventos/ev2'), { em: 2 }));
+    }
+  });
+
+  test('quem tem estoque grava `mudanca` junto com `sizes`', async () => {
+    await assertSucceeds(
+      updateDoc(doc(db('estoque'), 'stores/lojaB/products/p1'), {
+        sizes: tamanhos(7),
+        mudanca: { id: 'm1', motivo: 'entrada' },
+        updatedAt: 1,
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(db('donaB'), 'stores/lojaB/products/p1'), {
+        sizes: tamanhos(4),
+        mudanca: { id: 'm2', motivo: 'venda_balcao' },
+      }),
+    );
+  });
+
+  test('quem não tem estoque não grava `mudanca`; cliente também não', async () => {
+    for (const quem of ['vendas', 'bia', 'donaA']) {
+      await assertFails(
+        updateDoc(doc(db(quem), 'stores/lojaB/products/p1'), { mudanca: { id: 'x', motivo: 'perda' } }),
+      );
+    }
+  });
+});
