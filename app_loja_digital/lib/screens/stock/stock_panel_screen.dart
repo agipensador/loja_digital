@@ -50,9 +50,10 @@ class _StockPanelScreenState extends State<StockPanelScreen> {
         body: const Center(child: Text('Sem acesso a nenhuma unidade.')),
       );
     }
-    final locationId = allowed.any((l) => l.id == _locationId)
-        ? _locationId!
-        : allowed.first.id!;
+    final locationId =
+        allowed.any((l) => l.id == _locationId)
+            ? _locationId!
+            : allowed.first.id!;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -69,8 +70,10 @@ class _StockPanelScreenState extends State<StockPanelScreen> {
             style: TextButton.styleFrom(foregroundColor: Colors.white),
             icon: const Icon(Icons.chat),
             label: const Text('Pedir reposição'),
-            onPressed: () => Navigator.of(context)
-                .pushNamed('/restock', arguments: locationId),
+            onPressed:
+                () => Navigator.of(
+                  context,
+                ).pushNamed('/restock', arguments: locationId),
           ),
         ],
       ),
@@ -93,7 +96,8 @@ class _StockPanelScreenState extends State<StockPanelScreen> {
           }
           // Menor estoque primeiro: o que está acabando aparece no topo.
           visible.sort(
-              (a, b) => a.stockAt(locationId).compareTo(b.stockAt(locationId)));
+            (a, b) => a.stockAt(locationId).compareTo(b.stockAt(locationId)),
+          );
 
           return Column(
             children: <Widget>[
@@ -107,10 +111,15 @@ class _StockPanelScreenState extends State<StockPanelScreen> {
                       isDense: true,
                       border: OutlineInputBorder(),
                     ),
-                    items: allowed
-                        .map((l) => DropdownMenuItem(
-                            value: l.id, child: Text(l.name)))
-                        .toList(),
+                    items:
+                        allowed
+                            .map(
+                              (l) => DropdownMenuItem(
+                                value: l.id,
+                                child: Text(l.name),
+                              ),
+                            )
+                            .toList(),
                     onChanged: (v) => setState(() => _locationId = v),
                   ),
                 ),
@@ -122,19 +131,32 @@ class _StockPanelScreenState extends State<StockPanelScreen> {
                 onFilter: (f) => setState(() => _filter = f),
               ),
               Expanded(
-                child: visible.isEmpty
-                    ? const Center(child: Text('Nenhum produto aqui.'))
-                    : ListView.builder(
-                        itemCount: visible.length,
-                        itemBuilder: (_, i) => CartaoDeEstoque(
-                          key: ValueKey(visible[i].id),
-                          produto: visible[i],
-                          locationId: locationId,
-                          gravador: _gravador,
-                          nomeDe: _nomeDe,
-                          aoMudar: () => setState(() {}),
+                child:
+                    visible.isEmpty
+                        ? const Center(child: Text('Nenhum produto aqui.'))
+                        : ListView.builder(
+                          itemCount: visible.length,
+                          // A lista reordena a cada mudança (menor estoque
+                          // primeiro): achar o cartão pela chave mantém o
+                          // mesmo cartão (aberto) quando ele muda de lugar.
+                          findChildIndexCallback: (chave) {
+                            final i = visible.indexWhere(
+                              (p) => ValueKey(p.id) == chave,
+                            );
+                            return i < 0 ? null : i;
+                          },
+                          itemBuilder:
+                              (_, i) => CartaoDeEstoque(
+                                key: ValueKey(visible[i].id),
+                                produto: visible[i],
+                                locationId: locationId,
+                                gravador: _gravador,
+                                nomeDe: _nomeDe,
+                                aoMudar: () {
+                                  if (mounted) setState(() {});
+                                },
+                              ),
                         ),
-                      ),
               ),
             ],
           );
@@ -166,14 +188,29 @@ class _Summary extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: <Widget>[
-          _Chip('Todos', total, Colors.blueGrey,
-              filter == _StockFilter.all, () => onFilter(_StockFilter.all)),
+          _Chip(
+            'Todos',
+            total,
+            Colors.blueGrey,
+            filter == _StockFilter.all,
+            () => onFilter(_StockFilter.all),
+          ),
           const SizedBox(width: 8),
-          _Chip('Estoque baixo', low, Colors.orange,
-              filter == _StockFilter.low, () => onFilter(_StockFilter.low)),
+          _Chip(
+            'Estoque baixo',
+            low,
+            Colors.orange,
+            filter == _StockFilter.low,
+            () => onFilter(_StockFilter.low),
+          ),
           const SizedBox(width: 8),
-          _Chip('Esgotado', out, Colors.red,
-              filter == _StockFilter.out, () => onFilter(_StockFilter.out)),
+          _Chip(
+            'Esgotado',
+            out,
+            Colors.red,
+            filter == _StockFilter.out,
+            () => onFilter(_StockFilter.out),
+          ),
         ],
       ),
     );
@@ -202,16 +239,22 @@ class _Chip extends StatelessWidget {
           ),
           child: Column(
             children: <Widget>[
-              Text('$count',
-                  style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: selected ? Colors.white : color)),
-              Text(label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontSize: 11,
-                      color: selected ? Colors.white : color)),
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: selected ? Colors.white : color,
+                ),
+              ),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: selected ? Colors.white : color,
+                ),
+              ),
             ],
           ),
         ),

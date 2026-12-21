@@ -113,17 +113,22 @@ class EstoqueFirestore implements GravadorDeEstoque {
           })
           .timeout(limite);
     } on TimeoutException {
-      throw semConexao;
+      // O tempo esgotado não cancela a transação: ela ainda pode gravar
+      // (revisão da L39). Não dá para dizer que não gravou.
+      throw semResposta;
     } on FirebaseException catch (e) {
-      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
-        throw semConexao;
-      }
+      if (e.code == 'unavailable') throw semConexao;
+      if (e.code == 'deadline-exceeded') throw semResposta;
       if (e.code == 'permission-denied') {
         throw const RecusaDoEstoque(
           'Você não tem permissão de mexer no estoque.',
         );
       }
-      rethrow;
+      // Disputa que esgotou as tentativas (`aborted`) e o resto: a
+      // transação não gravou.
+      throw const RecusaDoEstoque(
+        'Não deu para gravar agora. Nada mudou; tente de novo.',
+      );
     }
     if (resultado is RecusaDoEstoque) throw resultado;
     return resultado as MudancaFeita;

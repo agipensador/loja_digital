@@ -11,6 +11,82 @@ import 'package:flutter/services.dart';
 /// Quanto tempo o "Desfazer" fica na tela.
 const tempoDoDesfazer = Duration(seconds: 5);
 
+String _nomeDe(ItemSize s) => s.name.isEmpty ? 'Único' : s.name;
+
+/// Grava uma mudança e mostra o resultado com "Desfazer" por 5 segundos.
+///
+/// Não depende do cartão: o painel reordena a lista a cada mudança (menor
+/// estoque primeiro) e o cartão pode ser refeito antes do toque no
+/// "Desfazer" (revisão da L39). Tudo o que o desfazer precisa (produto,
+/// variante, unidade, motivo e a diferença) fica guardado aqui, e não é
+/// lido da tela na hora do toque.
+Future<void> gravarMudancaDeEstoque({
+  required ScaffoldMessengerState mensageiro,
+  required GravadorDeEstoque gravador,
+  required String produtoId,
+  required ItemSize tamanho,
+  required String locationId,
+  required MotivoDeEstoque motivo,
+  int? soma,
+  int? fixar,
+  required VoidCallback aoMudar,
+  bool desfazendo = false,
+}) async {
+  final MudancaFeita feita;
+  try {
+    feita = await gravador.mudar(
+      produtoId,
+      variante: tamanho.name,
+      locationId: locationId,
+      motivo: motivo,
+      soma: soma,
+      fixar: fixar,
+    );
+  } on RecusaDoEstoque catch (r) {
+    mensageiro.hideCurrentSnackBar();
+    mensageiro.showSnackBar(SnackBar(content: Text(r.mensagem)));
+    return;
+  }
+  // O número do banco, não o da tela: pode ter vindo mudança de outro.
+  tamanho.stockByLocation[locationId] = feita.depois;
+  aoMudar();
+  final d = feita.diferenca;
+  final sinal = d > 0 ? '+$d' : '$d';
+  mensageiro.hideCurrentSnackBar();
+  mensageiro.showSnackBar(
+    SnackBar(
+      duration: tempoDoDesfazer,
+      // Com botão, o SnackBar fica para sempre por padrão; o "Desfazer"
+      // vale só por 5 segundos.
+      persist: false,
+      content: Text(
+        desfazendo
+            ? 'Desfeito: ${_nomeDe(tamanho)} fica com ${feita.depois}.'
+            : '${motivo.rotulo} ($sinal): ${_nomeDe(tamanho)} '
+                'fica com ${feita.depois}.',
+      ),
+      action:
+          desfazendo || d == 0
+              ? null
+              : SnackBarAction(
+                label: 'Desfazer',
+                onPressed:
+                    () => gravarMudancaDeEstoque(
+                      mensageiro: mensageiro,
+                      gravador: gravador,
+                      produtoId: produtoId,
+                      tamanho: tamanho,
+                      locationId: feita.locationId,
+                      motivo: motivo,
+                      soma: -d,
+                      aoMudar: aoMudar,
+                      desfazendo: true,
+                    ),
+              ),
+    ),
+  );
+}
+
 /// Um produto no painel de estoque (L39): em cada variante, "Entrada",
 /// "Venda" (no balcão) e "Mais" (Perda e Correção). Cada mudança vai ao
 /// banco por [gravador], que soma a diferença ao número de lá; "Desfazer"
@@ -55,52 +131,21 @@ class _CartaoDeEstoqueState extends State<CartaoDeEstoque> {
     MotivoDeEstoque motivo, {
     int? soma,
     int? fixar,
-    bool desfazendo = false,
   }) async {
     if (_gravando || p.id == null) return;
-    final mensageiro = ScaffoldMessenger.of(context);
     setState(() => _gravando = true);
     try {
-      final feita = await widget.gravador.mudar(
-        p.id!,
-        variante: tamanho.name,
+      await gravarMudancaDeEstoque(
+        mensageiro: ScaffoldMessenger.of(context),
+        gravador: widget.gravador,
+        produtoId: p.id!,
+        tamanho: tamanho,
         locationId: loc,
         motivo: motivo,
         soma: soma,
         fixar: fixar,
+        aoMudar: widget.aoMudar,
       );
-      // O número do banco, não o da tela: pode ter vindo mudança de outro.
-      tamanho.stockByLocation[loc] = feita.depois;
-      widget.aoMudar();
-      final d = feita.diferenca;
-      final sinal = d > 0 ? '+$d' : '$d';
-      mensageiro.hideCurrentSnackBar();
-      mensageiro.showSnackBar(
-        SnackBar(
-          duration: tempoDoDesfazer,
-          // Com botão, o SnackBar fica para sempre por padrão; o "Desfazer"
-          // vale só por 5 segundos.
-          persist: false,
-          content: Text(
-            desfazendo
-                ? 'Desfeito: ${_nomeDaVariante(tamanho)} fica com ${feita.depois}.'
-                : '${motivo.rotulo} ($sinal): ${_nomeDaVariante(tamanho)} '
-                    'fica com ${feita.depois}.',
-          ),
-          action:
-              desfazendo || d == 0
-                  ? null
-                  : SnackBarAction(
-                    label: 'Desfazer',
-                    onPressed:
-                        () =>
-                            _mudar(tamanho, motivo, soma: -d, desfazendo: true),
-                  ),
-        ),
-      );
-    } on RecusaDoEstoque catch (r) {
-      mensageiro.hideCurrentSnackBar();
-      mensageiro.showSnackBar(SnackBar(content: Text(r.mensagem)));
     } finally {
       if (mounted) setState(() => _gravando = false);
     }

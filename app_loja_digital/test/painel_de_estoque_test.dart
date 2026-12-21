@@ -35,6 +35,7 @@ class BancoFalso implements GravadorDeEstoque {
   List<Map<String, dynamic>> sizes;
   final List<Map<String, String>> mudancas = [];
   bool semRede = false;
+  RecusaDoEstoque? erro;
   final historicoFalso = StreamController<List<MovimentoDeEstoque>>.broadcast();
 
   @override
@@ -47,6 +48,7 @@ class BancoFalso implements GravadorDeEstoque {
     int? fixar,
   }) async {
     if (semRede) throw semConexao;
+    if (erro != null) throw erro!;
     final (novos, feita) = aplicarMudanca(
       sizes,
       variante: variante,
@@ -303,6 +305,105 @@ void main() {
       await tester.pump(tempoDoDesfazer + const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('Desfazer'), findsNothing);
+    });
+
+    testWidgets(
+      '"Desfazer" funciona com o cartão já refeito (a lista reordenou)',
+      (tester) async {
+        var mostrar = true;
+        late StateSetter mudarTela;
+        await tester.binding.setSurfaceSize(const Size(360, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (_, setState) {
+                  mudarTela = setState;
+                  if (!mostrar) return const Text('outra lista');
+                  return SingleChildScrollView(
+                    child: CartaoDeEstoque(
+                      produto: produto,
+                      locationId: 'principal',
+                      gravador: banco,
+                      nomeDe: (_) => 'Equipe',
+                      aoMudar: () {},
+                      mudarAlerta: (_) async {},
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Linha'));
+        await tester.pumpAndSettle();
+        await lancar(tester, 'Entrada', '6');
+        // O cartão sai da árvore (o painel refez a lista) com o SnackBar na tela.
+        mudarTela(() => mostrar = false);
+        await tester.pump();
+        await tester.tap(find.text('Desfazer'));
+        await tester.pumpAndSettle();
+        expect(estoqueDe(banco.sizes, 'M'), 0);
+        expect(find.textContaining('Desfeito'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '"Desfazer" volta na unidade da mudança, não na escolhida depois',
+      (tester) async {
+        banco.sizes = [
+          {
+            'name': 'M',
+            'price': 10,
+            'stockByLocation': {'principal': 0, 'centro': 3},
+          },
+        ];
+        produto.sizes.first.stockByLocation['centro'] = 3;
+        var unidade = 'principal';
+        late StateSetter mudarTela;
+        await tester.binding.setSurfaceSize(const Size(360, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (_, setState) {
+                  mudarTela = setState;
+                  return SingleChildScrollView(
+                    child: CartaoDeEstoque(
+                      produto: produto,
+                      locationId: unidade,
+                      gravador: banco,
+                      nomeDe: (_) => 'Equipe',
+                      aoMudar: () {},
+                      mudarAlerta: (_) async {},
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Linha'));
+        await tester.pumpAndSettle();
+        await lancar(tester, 'Entrada', '10');
+        mudarTela(() => unidade = 'centro');
+        await tester.pump();
+        await tester.tap(find.text('Desfazer'));
+        await tester.pumpAndSettle();
+        expect(estoqueDe(banco.sizes, 'M'), 0);
+        expect(estoqueDe(banco.sizes, 'M', 'centro'), 3);
+      },
+    );
+
+    testWidgets('servidor sem resposta: não afirma que não gravou', (
+      tester,
+    ) async {
+      await abrir(tester);
+      banco.erro = semResposta;
+      await lancar(tester, 'Entrada', '5');
+      expect(find.textContaining('Confira no Histórico'), findsOneWidget);
     });
 
     testWidgets('Mais → Perda e Correção', (tester) async {

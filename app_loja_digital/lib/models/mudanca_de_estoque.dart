@@ -49,10 +49,11 @@ const String _letras =
 
 /// `mudanca` com um `id` novo: o servidor trata `id` repetido como correção.
 Map<String, String> novaMudanca(MotivoDeEstoque motivo) => {
-  'id': List.generate(
-    20,
-    (_) => _letras[_sorteio.nextInt(_letras.length)],
-  ).join(),
+  'id':
+      List.generate(
+        20,
+        (_) => _letras[_sorteio.nextInt(_letras.length)],
+      ).join(),
   'motivo': motivo.codigo,
 };
 
@@ -73,6 +74,12 @@ const varianteApagada = RecusaDoEstoque(
 /// Sem rede: a mudança não foi gravada.
 const semConexao = RecusaDoEstoque(
   'Sem conexão. A mudança não foi gravada; tente de novo.',
+);
+
+/// O servidor não respondeu a tempo: a mudança pode ter gravado ou não.
+const semResposta = RecusaDoEstoque(
+  'O servidor não respondeu. Confira no Histórico se a mudança entrou '
+  'antes de lançar de novo.',
 );
 
 /// O que uma mudança fez numa variante e unidade.
