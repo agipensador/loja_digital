@@ -10,7 +10,6 @@ import 'package:app_loja_digital/models/cart_product.dart';
 import 'package:app_loja_digital/models/delivery_option.dart';
 import 'package:app_loja_digital/models/delivery_zone.dart';
 import 'package:app_loja_digital/models/item_size.dart';
-import 'package:app_loja_digital/models/payment_manager.dart';
 import 'package:app_loja_digital/models/pedido_whatsapp.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/store.dart';
@@ -570,17 +569,7 @@ void main() {
       );
     });
 
-    test('rotas de cartão não abrem com o pagamento desligado', () {
-      expect(kPagamentoNoSite, isFalse);
-      expect(rotaAberta('/payment_methods'), '/base');
-      expect(rotaAberta('/add_card'), '/base');
-      expect(rotaAberta('/cart'), '/cart');
-      expect(rotaAberta(null), isNull);
-      expect(
-        rotaAberta('/payment_methods', pagamentoNoSite: true),
-        '/payment_methods',
-      );
-    });
+    // As rotas de cartão saíram na L27: test/pix_direto_textos_test.dart.
   });
 
   group('pôr no carrinho com rede lenta (revisão da L34)', () {

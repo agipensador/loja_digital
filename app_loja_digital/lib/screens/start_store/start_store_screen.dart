@@ -48,7 +48,7 @@ class StartStoreScreen extends StatefulWidget {
     required String customColors,
     required bool hasLogo,
     required bool hasCatalog,
-    required bool hasMercadoPago,
+    required bool hasChavePix,
   }) {
     final colorText = [
       ...colors.map((c) => '${c.name} (${c.hex})'),
@@ -66,7 +66,7 @@ class StartStoreScreen extends StatefulWidget {
       'Cores: ${colorText.isEmpty ? 'quero ajuda para escolher' : colorText.join(' + ')}',
       if (willSend.isNotEmpty) 'Vou enviar aqui: ${willSend.join(' e ')}.',
       if (!hasLogo) 'Ainda não tenho logotipo.',
-      'Conta Mercado Pago: ${hasMercadoPago ? 'já tenho' : 'ainda não tenho'}.',
+      'Chave Pix da loja: ${hasChavePix ? 'já tenho' : 'ainda não tenho'}.',
     ].join('\n');
   }
 
@@ -111,7 +111,7 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
       customColors: _custom.text,
       hasLogo: _hasLogo,
       hasCatalog: _hasCatalog,
-      hasMercadoPago: _hasMp,
+      hasChavePix: _hasMp,
     );
     await launchUrl(
       Uri.parse(PlatformContact.support(text)),
@@ -133,10 +133,9 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
                 side: BorderSide(
-                  color:
-                      p.id == _plan.id
-                          ? theme.colorScheme.primary
-                          : Colors.transparent,
+                  color: p.id == _plan.id
+                      ? theme.colorScheme.primary
+                      : Colors.transparent,
                   width: 2,
                 ),
               ),
@@ -169,7 +168,7 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
           ),
           Text(
             '${PlatformBilling.trialDays ~/ 30} meses grátis para começar. '
-            'Taxa de ${Br.money(PlatformBilling.serviceFee)} por pedido pago.',
+            'Sem taxa por pedido: o cliente paga por Pix direto à loja.',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 20),
@@ -204,10 +203,9 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
                         CircleAvatar(
                           radius: 22,
                           backgroundColor: c.color,
-                          child:
-                              _colors.contains(c)
-                                  ? const Icon(Icons.check, color: Colors.white)
-                                  : null,
+                          child: _colors.contains(c)
+                              ? const Icon(Icons.check, color: Colors.white)
+                              : null,
                         ),
                         const SizedBox(height: 2),
                         Text(c.name, style: const TextStyle(fontSize: 11)),
@@ -241,8 +239,8 @@ class _StartStoreScreenState extends State<StartStoreScreen> {
           CheckboxListTile(
             value: _hasMp,
             onChanged: (v) => setState(() => _hasMp = v ?? false),
-            title: const Text('Conta Mercado Pago'),
-            subtitle: const Text('Para receber as vendas'),
+            title: const Text('Chave Pix da loja'),
+            subtitle: const Text('Para receber as vendas direto na sua conta'),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(

@@ -552,8 +552,7 @@ class _AdjustmentBanner extends StatelessWidget {
           color: done ? Colors.green : Colors.orange),
       title: Text(text),
       subtitle: !done && adj.isRefund
-          ? const Text('Cartão: estorno automático quando o Mercado Pago '
-              'estiver ligado. Pix: a loja pode devolver por Pix.')
+          ? const Text('A loja devolve a diferença por Pix.')
           : null,
       trailing: isAdmin && !done
           ? TextButton(

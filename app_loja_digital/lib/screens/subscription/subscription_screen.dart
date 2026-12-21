@@ -162,10 +162,9 @@ class SubscriptionScreen extends StatelessWidget {
                     Plan.money(sub.priceFor(store.plan, period)),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  subtitle:
-                      period == BillingPeriod.monthly
-                          ? null
-                          : Text('${period.months} meses de uma vez'),
+                  subtitle: period == BillingPeriod.monthly
+                      ? null
+                      : Text('${period.months} meses de uma vez'),
                 ),
               const SizedBox(height: 8),
               FilledButton.icon(
@@ -178,16 +177,13 @@ class SubscriptionScreen extends StatelessWidget {
                   'Quero o plano ${store.plan.name}: '
                   'falar com a Inforizz',
                 ),
-                onPressed:
-                    () => _pedirPlano(
-                      store.plan,
-                      tenant.selectedPeriod,
-                      Plan.money(
-                        sub.priceFor(store.plan, tenant.selectedPeriod),
-                      ),
-                      store.name,
-                      store.id,
-                    ),
+                onPressed: () => _pedirPlano(
+                  store.plan,
+                  tenant.selectedPeriod,
+                  Plan.money(sub.priceFor(store.plan, tenant.selectedPeriod)),
+                  store.name,
+                  store.id,
+                ),
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
@@ -199,26 +195,28 @@ class SubscriptionScreen extends StatelessWidget {
                 ),
               ),
               // ---- Taxa de serviço ----
-              Card(
-                child: SwitchListTile(
-                  title: Text(
-                    'Repassar a taxa de serviço '
-                    '(${Plan.money(store.serviceFee.amount)}) ao cliente',
+              // L27: no Pix direto não há taxa por pedido; a escolha de quem
+              // paga só aparece quando houver taxa (Mercado Pago, L2).
+              if (PlatformBilling.taxaNoPixDireto > 0)
+                Card(
+                  child: SwitchListTile(
+                    title: Text(
+                      'Repassar a taxa de serviço '
+                      '(${Plan.money(store.serviceFee.amount)}) ao cliente',
+                    ),
+                    subtitle: Text(
+                      store.serviceFee.paidBy == ServiceFeePayer.customer
+                          ? 'O cliente vê a taxa somada no total do pedido.'
+                          : 'A loja absorve a taxa: ela é descontada do valor '
+                                'que você recebe, junto com a tarifa do Mercado '
+                                'Pago.',
+                    ),
+                    value: store.serviceFee.paidBy == ServiceFeePayer.customer,
+                    onChanged: (v) => tenant.setServiceFeePayer(
+                      v ? ServiceFeePayer.customer : ServiceFeePayer.store,
+                    ),
                   ),
-                  subtitle: Text(
-                    store.serviceFee.paidBy == ServiceFeePayer.customer
-                        ? 'O cliente vê a taxa somada no total do pedido.'
-                        : 'A loja absorve a taxa: ela é descontada do valor '
-                            'que você recebe, junto com a tarifa do Mercado '
-                            'Pago.',
-                  ),
-                  value: store.serviceFee.paidBy == ServiceFeePayer.customer,
-                  onChanged:
-                      (v) => tenant.setServiceFeePayer(
-                        v ? ServiceFeePayer.customer : ServiceFeePayer.store,
-                      ),
                 ),
-              ),
 
               TextButton.icon(
                 icon: const Icon(Icons.description_outlined),
@@ -226,8 +224,8 @@ class SubscriptionScreen extends StatelessWidget {
                   'Termos para Lojistas (planos, taxas e '
                   'limites de uso)',
                 ),
-                onPressed:
-                    () => Navigator.of(context).pushNamed('/store_terms'),
+                onPressed: () =>
+                    Navigator.of(context).pushNamed('/store_terms'),
               ),
 
               // ---- Planos ----
@@ -241,10 +239,9 @@ class SubscriptionScreen extends StatelessWidget {
                 Card(
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
-                    side:
-                        plan.id == store.planId
-                            ? BorderSide(color: primaryColor, width: 2)
-                            : BorderSide.none,
+                    side: plan.id == store.planId
+                        ? BorderSide(color: primaryColor, width: 2)
+                        : BorderSide.none,
                   ),
                   child: ListTile(
                     leading: Icon(
@@ -275,30 +272,26 @@ class SubscriptionScreen extends StatelessWidget {
                     ),
                     subtitle: Text('${plan.introLabel}\n${plan.description}'),
                     isThreeLine: true,
-                    trailing:
-                        plan.id == store.planId
-                            ? Icon(Icons.check_circle, color: primaryColor)
-                            : TextButton(
-                              // Não dá para cair num plano com menos lojas do
-                              // que a empresa já tem cadastradas.
-                              onPressed:
-                                  context.watch<StoresManager>().stores.length >
-                                          plan.maxLocations
-                                      ? null
-                                      : () => _pedirPlano(
-                                        plan,
-                                        tenant.selectedPeriod,
-                                        Plan.money(
-                                          sub.priceFor(
-                                            plan,
-                                            tenant.selectedPeriod,
-                                          ),
-                                        ),
-                                        store.name,
-                                        store.id,
-                                      ),
-                              child: const Text('Escolher'),
-                            ),
+                    trailing: plan.id == store.planId
+                        ? Icon(Icons.check_circle, color: primaryColor)
+                        : TextButton(
+                            // Não dá para cair num plano com menos lojas do
+                            // que a empresa já tem cadastradas.
+                            onPressed:
+                                context.watch<StoresManager>().stores.length >
+                                    plan.maxLocations
+                                ? null
+                                : () => _pedirPlano(
+                                    plan,
+                                    tenant.selectedPeriod,
+                                    Plan.money(
+                                      sub.priceFor(plan, tenant.selectedPeriod),
+                                    ),
+                                    store.name,
+                                    store.id,
+                                  ),
+                            child: const Text('Escolher'),
+                          ),
                   ),
                 ),
               const Padding(

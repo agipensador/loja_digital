@@ -6,6 +6,7 @@ import 'package:app_loja_digital/models/entrar_com_google.dart';
 import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/services/autenticacao_google.dart';
 import 'package:app_loja_digital/services/banco_do_cadastro.dart';
+import 'package:app_loja_digital/services/cartoes_antigos.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/models/store.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
@@ -657,8 +658,10 @@ class UserManager extends ChangeNotifier {
     }
     if (situacao == SituacaoDaSessao.naoSei) return null;
 
-    final DocumentSnapshot<Map<String, dynamic>> docUser =
-        await firestore.collection('users').doc(currentUser.uid).get();
+    final DocumentSnapshot<Map<String, dynamic>> docUser = await firestore
+        .collection('users')
+        .doc(currentUser.uid)
+        .get();
     // Trocou de conta enquanto lia: a resposta é da anterior.
     if (auth.currentUser?.uid != currentUser.uid) return null;
     final loaded = app.User.fromDocument(docUser);
@@ -666,6 +669,8 @@ class UserManager extends ChangeNotifier {
     user = loaded;
     _firebaseUser = currentUser;
     _listenToStaff(currentUser.uid);
+    // L27: sem esperar — não atrasa a entrada.
+    unawaited(apagarCartoesAntigos(firestore, currentUser.uid));
     await _claimPendingOwnership(currentUser);
     await _carregarCadastro(currentUser);
     if (auth.currentUser?.uid != currentUser.uid) return null;

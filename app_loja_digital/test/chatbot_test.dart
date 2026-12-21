@@ -194,11 +194,12 @@ void main() {
       customColors: '',
       hasLogo: true,
       hasCatalog: true,
-      hasMercadoPago: false,
+      hasChavePix: false,
     );
     expect(msg, contains('Quero este plano: *Multilojas*'));
     expect(msg, contains('Vermelho (#E53935)'));
     expect(msg, contains('logotipo e planilha de produtos'));
-    expect(msg, contains('ainda não tenho'));
+    expect(msg, contains('Chave Pix da loja: ainda não tenho.'));
+    expect(msg, isNot(contains('Mercado Pago')));
   });
 }

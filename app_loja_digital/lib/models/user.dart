@@ -30,7 +30,10 @@ class User {
 
   /// Versão dos Termos/Política aceita no cadastro (prova de consentimento).
   /// 2026-12 (L31): a Política diz que o login é o mesmo em todas as lojas.
-  static const String currentTermsVersion = '2026-12';
+  /// 2026-12-21 (L27): pagamento por Pix direto à loja, sem provedor de
+  /// pagamentos nem taxa por pedido. Quem aceitou a anterior não precisa
+  /// aceitar de novo (`temAceite` vale para qualquer versão).
+  static const String currentTermsVersion = '2026-12-21';
 
   DocumentReference<Map<String, dynamic>> get firestoreRef =>
       FirebaseFirestore.instance.collection('users').doc(id);

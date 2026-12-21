@@ -9,6 +9,32 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-21 — Pix direto nos textos; cartão e Mercado Pago saem (tarefa L27, Opus)
+
+- Termos §3 e Termos do lojista (§2 "Recebimento das vendas") com o texto
+  aprovado pelo dono em 14/12, em constantes que o teste confere palavra por
+  palavra (`termosPedidosEPagamentos`, `termosDoLojistaPixDireto`); a §
+  "Taxa de serviço por pedido" saiu e as seguintes foram renumeradas.
+  Privacidade: "O pagamento é direto à loja; não guardamos dados de
+  pagamento." Versão dos Termos `2026-12-21` (quem aceitou a anterior não
+  aceita de novo: `temAceite` vale para qualquer versão).
+- Chatbot: lojista ("Como recebo?"), interessado (como é a loja, o que
+  mandar: chave Pix em vez de conta Mercado Pago), planos (sem taxa por
+  pedido) e pedido esperando pagamento (a loja confirma; mande o
+  comprovante). "como eu pago?" agora acha a resposta.
+- Saíram: telas de cartão e de Mercado Pago, as rotas `/payment_methods`,
+  `/add_card` e `/mp_connect` (endereço antigo cai na vitrine), o
+  `PaymentManager`/`FakePaymentService` e os itens do Perfil. Ao entrar, o
+  app apaga `users/{uid}/cards` (`cartoes_antigos.dart`; sem rede, na
+  próxima). "Começar minha loja" pergunta pela chave Pix.
+- Assinatura: a opção "repassar a taxa" só aparece com taxa por pedido
+  (`PlatformBilling.taxaNoPixDireto`, hoje 0).
+- Ficaram (fora do escopo): `payment_service.dart`, `MercadoPagoService`,
+  `PlatformBilling.serviceFee` e os docs do Mercado Pago (voltam na L2). Os
+  Termos do lojista ainda citam "cartão de crédito recorrente" para a
+  mensalidade (cobrar a mensalidade é outra frente).
+- Testes: `test/pix_direto_textos_test.dart`.
+
 ### Rodada 2026-12-21 — painel de estoque com motivo (tarefa L39, Opus)
 
 - Perfil → Estoque: em cada variante, **Entrada** e **Venda no balcão** pedem
@@ -193,7 +219,7 @@
 - **Regras:** `orders` create `false` para todos; `counters` só equipe;
   `products` sem o ramo do cliente; `isStoreCustomer` saiu. O cliente segue
   lendo os próprios pedidos e respondendo `deliveryChange`.
-- **Perfil:** "Formas de pagamento" escondido (`kPagamentoNoSite = false`).
+- **Perfil:** "Formas de pagamento" escondido (`kPagamentoNoSite = false`; a L27 tirou de vez).
   **Atendimento:** 6 respostas ao cliente que prometiam pagar ou finalizar
   pelo site foram corrigidas (como comprar, formas de pagamento,
   parcelamento, pagamento recusado, segurança, cancelar).
@@ -211,7 +237,7 @@
   carrinho. WhatsApp: zeros da frente saem antes de contar; com "+" vai como
   está (de fora não ganha 55). Motoboy com valor 0 é "a calcular" (tela e
   mensagem) e não soma no total. `/payment_methods` e `/add_card` vão para o
-  início com o pagamento desligado.
+  início com o pagamento desligado (a L27 tirou as rotas).
 - **Revisão 2 (16/12):** loja sem Aparência salva mostra o próprio nome
   (`stores/{id}.name`) no topo, no menu e na aba; "Loja Digital" só sem
   nome nenhum, e vazio enquanto carrega (não pisca). A Aparência continua

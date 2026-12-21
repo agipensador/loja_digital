@@ -16,6 +16,11 @@ class PlatformBilling {
   /// por loja em `stores/{id}.serviceFee` (ver [ServiceFeeConfig]).
   static const num serviceFee = 0.99;
 
+  /// Taxa por pedido no Pix direto (o único pagamento hoje): zero, decisão
+  /// do dono de 13/12 (a receita é o plano). Com zero, nenhuma tela fala de
+  /// taxa por pedido; [serviceFee] volta a valer com o Mercado Pago (L2).
+  static const num taxaNoPixDireto = 0;
+
   /// Toda loja nova ganha 3 meses grátis a partir da criação (atração);
   /// a 1ª cobrança (Pix) vai no fim do período.
   static const int trialDays = 90;
@@ -100,17 +105,16 @@ class Plan {
         isLast
             ? '${money(s.price)}/$cycleLabel a partir do mês ${s.fromCycle + 1}'
             : '${money(s.price)} nos meses ${s.fromCycle + 1}–'
-                '${steps[i + 1].fromCycle}',
+                  '${steps[i + 1].fromCycle}',
       );
     }
     return parts.join(' · ');
   }
 
   /// Quanto um pagamento estende a assinatura.
-  Duration get cycleDuration =>
-      cycle == PlanCycle.monthly
-          ? const Duration(days: 30)
-          : const Duration(days: 365);
+  Duration get cycleDuration => cycle == PlanCycle.monthly
+      ? const Duration(days: 30)
+      : const Duration(days: 365);
 }
 
 class PlanCatalog {
@@ -190,10 +194,9 @@ class ServiceFeeConfig {
     if (map == null) return const ServiceFeeConfig();
     return ServiceFeeConfig(
       amount: (map['amount'] ?? PlatformBilling.serviceFee) as num,
-      paidBy:
-          map['paidBy'] == 'customer'
-              ? ServiceFeePayer.customer
-              : ServiceFeePayer.store,
+      paidBy: map['paidBy'] == 'customer'
+          ? ServiceFeePayer.customer
+          : ServiceFeePayer.store,
     );
   }
 
