@@ -10,6 +10,8 @@ import { desconectar, ErroConexao, guardarChave, pedirConexao } from './a2/conex
 import { aoGravarOferta } from './a2/enviar_oferta';
 import { FirestoreConexao } from './a2/firestore_conexao';
 import { PortasFirebase } from './a2/firestore_envio';
+import { ErroEquipe, mudarAdministrador as mudarAdministradorCaso } from './equipe/equipe';
+import { FirestoreEquipe } from './equipe/firestore_equipe';
 import { paraHttpsError } from './erros_http';
 import { FirestoreEstoque } from './estoque/firestore_estoque';
 import { registrarMudanca } from './estoque/registrar';
@@ -181,3 +183,18 @@ export const registrarEstoque = onDocumentWrittenWithAuthContext(
     }
   },
 );
+
+// Equipe pela plataforma (L44): o superadmin põe e tira Administrador (sócio)
+// de qualquer loja, com registro em `stores/{id}/equipeHistorico`. O e-mail
+// nunca vai ao log.
+/** `mudarAdministrador({storeId, acao: 'adicionar', email} | {storeId, acao: 'remover', uid})` → `{masters}` (só superadmin). */
+export const mudarAdministrador = onCall({ region: REGIAO }, async (req) => {
+  try {
+    return await mudarAdministradorCaso(new FirestoreEquipe(getFirestore()), req.auth, req.data);
+  } catch (e) {
+    if (!(e instanceof ErroEquipe)) {
+      console.error('mudarAdministrador: erro inesperado', e instanceof Error ? e.name : typeof e);
+    }
+    throw paraHttpsError(e);
+  }
+});
