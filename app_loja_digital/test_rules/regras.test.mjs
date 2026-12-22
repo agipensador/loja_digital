@@ -13,9 +13,12 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   collectionGroup,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -256,6 +259,103 @@ describe('a dona não mexe na própria situação, plano e assinatura', () => {
     await assertSucceeds(updateDoc(a, { plan: 'multilojas' }));
     await assertSucceeds(updateDoc(a, { 'subscription.trialEndsAt': 4102444800000 }));
     await assertSucceeds(updateDoc(a, { active: false }));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// L45 (22/12): pelo app, o painel-mestre não muda sócios nem dono de loja que
+// já existe. A porta da plataforma é a função `mudarAdministrador` (L44).
+describe('o painel-mestre não mexe na equipe da loja pelo app (L45)', () => {
+  const lerLoja = async (id) => {
+    let dados;
+    await env.withSecurityRulesDisabled(async (c) => {
+      dados = (await getDoc(doc(c.firestore(), `stores/${id}`))).data();
+    });
+    return dados;
+  };
+
+  test('não acrescenta sócio', async () => {
+    await assertFails(
+      updateDoc(doc(db('admin'), 'stores/lojaA'), { masters: ['donaA', 'intrusa'] }),
+    );
+    await assertFails(
+      updateDoc(doc(db('admin'), 'stores/lojaA'), { masters: arrayUnion('intrusa') }),
+    );
+  });
+
+  test('não tira sócio nem esvazia a lista (nem apagando o campo)', async () => {
+    await env.withSecurityRulesDisabled((c) =>
+      updateDoc(doc(c.firestore(), 'stores/lojaA'), { masters: ['donaA', 'socia'] }),
+    );
+    const a = doc(db('admin'), 'stores/lojaA');
+    await assertFails(updateDoc(a, { masters: arrayRemove('socia') }));
+    await assertFails(updateDoc(a, { masters: [] }));
+    await assertFails(updateDoc(a, { masters: deleteField() }));
+    assert.deepEqual((await lerLoja('lojaA')).masters, ['donaA', 'socia']);
+  });
+
+  test('não troca nem apaga o dono', async () => {
+    const a = doc(db('admin'), 'stores/lojaA');
+    await assertFails(updateDoc(a, { ownerUid: 'intrusa' }));
+    await assertFails(updateDoc(a, { ownerUid: '' }));
+    await assertFails(updateDoc(a, { ownerUid: deleteField() }));
+    await assertFails(updateDoc(a, { ownerUid: 'intrusa', masters: ['intrusa'] }));
+  });
+
+  test('não regrava o documento inteiro com outra equipe (set sem merge)', async () => {
+    await assertFails(
+      setDoc(doc(db('admin'), 'stores/lojaA'), loja('intrusa', {
+        a2Connection: { estado: 'conectada' },
+      })),
+    );
+  });
+
+  test('não dá dono à loja que ainda espera a dona confirmar o e-mail', async () => {
+    await assertFails(
+      updateDoc(doc(db('admin'), 'stores/lojaNova'), { masters: ['admin'], ownerUid: 'admin' }),
+    );
+  });
+
+  test('controle: mandar a equipe igual à de hoje passa (não mudou)', async () => {
+    await assertSucceeds(
+      updateDoc(doc(db('admin'), 'stores/lojaA'), {
+        masters: ['donaA'],
+        ownerUid: 'donaA',
+        plan: 'multilojas',
+      }),
+    );
+  });
+
+  test('controle: plano, assinatura e situação continuam, junto ou separados', async () => {
+    const a = doc(db('admin'), 'stores/lojaA');
+    await assertSucceeds(
+      updateDoc(a, {
+        plan: 'multilojas',
+        'subscription.paidUntil': 4102444800000,
+        active: false,
+      }),
+    );
+    await assertSucceeds(updateDoc(a, { subscription: { plan: 'pro', status: 'active' } }));
+  });
+
+  test('superadmin que é sócio da loja segue a regra do sócio', async () => {
+    await env.withSecurityRulesDisabled((c) =>
+      updateDoc(doc(c.firestore(), 'stores/lojaA'), { masters: ['donaA', 'admin'] }),
+    );
+    const a = doc(db('admin'), 'stores/lojaA');
+    // Como sócio: põe uma terceira pessoa (até 3) e tira a si mesmo.
+    await assertSucceeds(updateDoc(a, { masters: ['donaA', 'admin', 'socia'] }));
+    await assertSucceeds(updateDoc(a, { masters: ['donaA', 'socia'] }));
+  });
+
+  test('superadmin sócio não passa do que o sócio pode (dono fica, até 3)', async () => {
+    await env.withSecurityRulesDisabled((c) =>
+      updateDoc(doc(c.firestore(), 'stores/lojaA'), { masters: ['donaA', 'admin'] }),
+    );
+    const a = doc(db('admin'), 'stores/lojaA');
+    await assertFails(updateDoc(a, { masters: ['admin'] }));
+    await assertFails(updateDoc(a, { masters: ['donaA', 'admin', 's1', 's2'] }));
+    await assertFails(updateDoc(a, { ownerUid: 'admin' }));
   });
 });
 

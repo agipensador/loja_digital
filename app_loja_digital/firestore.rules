@@ -127,7 +127,13 @@ service cloud.firestore {
       // o VALOR da taxa da plataforma, nem mexer na própria situação, no
       // plano ou na assinatura (L5, 03/12: antes o dono estendia o próprio
       // período grátis). Isso fica com o painel-mestre e com o servidor.
-      allow update: if isSuperAdmin() || (
+      // L45 (22/12): pelo app, nem o painel-mestre muda os sócios (`masters`)
+      // nem o dono (`ownerUid`) de uma loja que já existe — a porta da
+      // plataforma é a função `mudarAdministrador` (L44, Admin SDK). Mandar
+      // o mesmo valor passa (não muda). Superadmin que é sócio da loja segue
+      // a regra do sócio, logo abaixo.
+      allow update: if (isSuperAdmin() &&
+                        !changed().hasAny(['masters', 'ownerUid'])) || (
         isMaster(storeId) &&
         request.resource.data.masters.size() >= 1 &&
         request.resource.data.masters.size() <= 3 &&
