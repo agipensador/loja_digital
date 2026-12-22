@@ -10,7 +10,7 @@
 // A chave Pix vai para o pedido (o cliente precisa dela para pagar), nunca
 // para o log nem para a frase de erro (Head, 13/12).
 import { createHash } from 'node:crypto';
-import { montarPix } from './brcode';
+import { IDENTIFICADOR_MAX, montarPix } from './brcode';
 import {
   AreaDoBanco,
   areaDaEntrega,
@@ -163,7 +163,10 @@ function dataPreferida(v: unknown): Date | null | undefined {
   if (v === undefined || v === null || v === '') return null;
   if (typeof v !== 'string' && typeof v !== 'number') return undefined;
   const d = new Date(v);
-  return Number.isFinite(d.getTime()) ? d : undefined;
+  // Faixa de bom senso (e dentro do Timestamp do Firestore): dado torto do
+  // cliente é recusa, não "falha do banco" ao gravar.
+  const ano = d.getUTCFullYear();
+  return Number.isFinite(d.getTime()) && ano >= 2000 && ano <= 2100 ? d : undefined;
 }
 
 /** Confere a forma do pedido (sem banco). Valor torto → `pedido_invalido`. */
@@ -254,7 +257,7 @@ export interface PixGuardado {
 export interface Leitura {
   /** A mesma chave do mesmo cliente já criou um pedido. */
   jaCriado: { orderId: string; total: number } | undefined;
-  loja: { active?: unknown; recebePix?: unknown } | undefined;
+  loja: { active?: unknown; recebePix?: unknown; subscription?: unknown } | undefined;
   pix: PixGuardado | undefined;
   /** `stores/{id}/customers/{uid}` (L30); ausente = não entrou na loja. */
   cliente: { name?: unknown } | undefined;
@@ -308,9 +311,40 @@ export function idDaTentativa(uid: string, chave: string): string {
   return createHash('sha256').update(`${uid}\n${chave}`).digest('hex');
 }
 
-/** `AAL41`: o endereço da loja em maiúsculas, sem `_` nem `-`, e o número. */
+/**
+ * `AAL41`: o endereço da loja em maiúsculas, sem `_` nem `-`, e o número,
+ * até 25 (Pix). Endereço longo é cortado, nunca o número: é ele que o
+ * lojista procura no extrato.
+ */
 export function identificadorDoPedido(storeId: string, numero: number): string {
-  return `${storeId.toUpperCase().replace(/[^A-Z0-9]/g, '')}${numero}`;
+  const n = String(numero);
+  return `${storeId.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, Math.max(0, IDENTIFICADOR_MAX - n.length))}${n}`;
+}
+
+/** Período grátis e carência (iguais a `PlatformBilling` de `plan.dart`). */
+export const DIAS_GRATIS = 90;
+export const DIAS_CARENCIA = 5;
+
+function data(v: unknown): Date | undefined {
+  if (v instanceof Date) return Number.isFinite(v.getTime()) ? v : undefined;
+  const toDate = (v as { toDate?: unknown } | null | undefined)?.toDate;
+  return typeof toDate === 'function' ? (toDate.call(v) as Date) : undefined;
+}
+
+/**
+ * Assinatura suspensa, pelas datas, como `Subscription.statusAt` do app:
+ * passou da cobertura (grátis ou paga, a maior) mais a carência. O app não
+ * deixa vender (`StoreAccount.canSell`), mesmo com `active` ainda `true`.
+ */
+export function assinaturaSuspensa(subscription: unknown, agora: Date): boolean {
+  const s = (subscription && typeof subscription === 'object' ? subscription : {}) as Record<string, unknown>;
+  const inicio = data(s.startedAt);
+  const fimGratis = data(s.trialEndsAt) ?? (inicio ? new Date(inicio.getTime() + DIAS_GRATIS * 86400_000) : undefined);
+  // Sem datas, o app conta a partir de agora: período grátis, não suspensa.
+  if (!fimGratis) return false;
+  const pago = data(s.paidUntil);
+  const coberta = pago && pago > fimGratis ? pago : fimGratis;
+  return agora.getTime() >= coberta.getTime() + DIAS_CARENCIA * 86400_000;
 }
 
 function centavos(v: number): number {
@@ -320,8 +354,13 @@ function centavos(v: number): number {
 /** Estoque novo dos tamanhos de um produto, no formato de `ItemSize.toMap`. */
 function baixarEstoque(produto: ProdutoDoBanco, itens: ItemDoPedido[], unidade: string): Record<string, unknown>[] {
   const tamanhos = (Array.isArray(produto.sizes) ? produto.sizes : []) as TamanhoDoBanco[];
+  // Só o primeiro tamanho com o nome escolhido: é o que a conta cobrou e
+  // conferiu (`find`); um nome repetido por erro de cadastro não perde estoque.
+  const baixado = new Set<string>();
   return tamanhos.map((t) => {
     const nome = typeof t?.name === 'string' ? t.name : '';
+    const primeiro = !baixado.has(nome);
+    baixado.add(nome);
     const porUnidade: Record<string, number> = {};
     if (t?.stockByLocation && typeof t.stockByLocation === 'object' && !Array.isArray(t.stockByLocation)) {
       for (const [k, v] of Object.entries(t.stockByLocation as Record<string, unknown>)) {
@@ -332,7 +371,7 @@ function baixarEstoque(produto: ProdutoDoBanco, itens: ItemDoPedido[], unidade: 
       // `ItemSize.fromMap` faz no app.
       porUnidade[UNIDADE_PADRAO] = typeof t?.stock === 'number' && Number.isFinite(t.stock) ? Math.trunc(t.stock) : 0;
     }
-    const levado = itens.filter((i) => i.size === nome).reduce((s, i) => s + i.quantity, 0);
+    const levado = primeiro ? itens.filter((i) => i.size === nome).reduce((s, i) => s + i.quantity, 0) : 0;
     if (levado > 0) porUnidade[unidade] = Math.max(0, (porUnidade[unidade] ?? 0) - levado);
     return { name: nome, price: t?.price ?? 0, stockByLocation: porUnidade };
   });
@@ -351,6 +390,7 @@ export function decidirPedido(p: PedidoConferido, uid: string, l: Leitura, agora
   if (
     !l.loja ||
     l.loja.active !== true ||
+    assinaturaSuspensa(l.loja.subscription, agora) ||
     l.loja.recebePix !== true ||
     !pix ||
     !pix.liberado ||

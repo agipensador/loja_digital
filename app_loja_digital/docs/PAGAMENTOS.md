@@ -247,8 +247,16 @@ conta e o código Pix da L21. Nada publicado; o site passa a chamar na L24.
   `cliente {nome}` (o `name` do cadastro na loja) e o mapa `pagamento`:
   `forma: 'pix_loja'`, `situacao: 'aguardando'`, `valor`, `venceEm`
   (criação + 24 h), `identificador` (`LOJAJU41`: o endereço da loja em
-  maiúsculas sem `_`/`-` e o número), `copiaECola`, `recebedor`,
+  maiúsculas sem `_`/`-` e o número, até 25 — endereço longo é cortado,
+  nunca o número; é o mesmo do código Pix), `copiaECola`, `recebedor`,
   `whatsappDaLoja`, `chaveDaTentativa`.
+- **Loja suspensa:** além de `active`, a assinatura é conferida pelas datas,
+  como `Subscription.statusAt` do app: cobertura (`trialEndsAt`, ou
+  `startedAt` + 90 dias, ou `paidUntil` se maior) + 5 dias de carência
+  passou → `loja_nao_recebe`, mesmo com `active: true`.
+- **Estoque:** baixa só no primeiro tamanho com o nome escolhido (o que a
+  conta cobrou); nome repetido no cadastro não perde estoque.
+  `preferredDate` fora de 2000–2100 é `pedido_invalido`.
 - **Entrega própria com `zoneId`:** só aquela área vale (o cliente viu a
   taxa dela); a conta confere se está ativa, é da unidade e cobre o bairro
   ou a cidade. Sem `zoneId`, vale a primeira que cobre, e o id dela é gravado.

@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import type { Firestore } from 'firebase-admin/firestore';
 import { paraHttpsError } from '../src/erros_http';
 import {
+  assinaturaSuspensa,
   conferirPedido,
   criarPedido,
   Decisao,
@@ -499,6 +500,76 @@ describe('conferirPedido', () => {
 
   it('unidade ausente vira a padrão', () => {
     assert.equal(conferirPedido(pedido({ itens: [{ pid: 'a', size: 'M', quantity: 1 }] })).locationId, 'principal');
+  });
+});
+
+describe('revisão da L22', () => {
+  it('endereço longo: o identificador corta o endereço, nunca o número, e é o mesmo no código Pix', async () => {
+    assert.equal(identificadorDoPedido('loja_de_roupas_da_maria_eduarda', 41), 'LOJADEROUPASDAMARIAEDUA41');
+    assert.equal(identificadorDoPedido('loja_de_roupas_da_maria_eduarda', 12345).length, 25);
+    assert.ok(identificadorDoPedido('loja_de_roupas_da_maria_eduarda', 12345).endsWith('12345'));
+    const repo = new PedidosFalso();
+    const longa = 'loja_de_roupas_da_maria_eduarda';
+    for (const [k, v] of [...repo.docs.entries()]) {
+      repo.docs.set(k.replace(`stores/${LOJA}`, `stores/${longa}`), v);
+    }
+    await criarPedido(repo, ANA, pedido({ storeId: longa }), AGORA);
+    const pg = repo.docs.get(`stores/${longa}/orders/41`)!.pagamento as Record<string, string>;
+    assert.equal(pg.identificador, 'LOJADEROUPASDAMARIAEDUA41');
+    assert.ok(pg.copiaECola.includes(`0525${pg.identificador}`));
+  });
+
+  it('assinatura suspensa (cobertura + 5 dias passou) com active ainda true → loja_nao_recebe', async () => {
+    const repo = new PedidosFalso();
+    const loja = repo.docs.get(`stores/${LOJA}`)!;
+    repo.docs.set(`stores/${LOJA}`, {
+      ...loja,
+      subscription: { startedAt: new Date('2026-08-01T00:00:00Z'), trialEndsAt: new Date('2026-11-01T00:00:00Z') },
+    });
+    assert.equal(await motivoDe(criarPedido(repo, ANA, pedido(), AGORA)), 'loja_nao_recebe');
+    semGravar(repo);
+  });
+
+  it('assinatura: grátis, paga, na carência e sem datas vendem; Timestamp do Firestore vale', () => {
+    const ts = (iso: string) => ({ toDate: () => new Date(iso) });
+    assert.equal(assinaturaSuspensa(undefined, AGORA), false);
+    assert.equal(assinaturaSuspensa({}, AGORA), false);
+    assert.equal(assinaturaSuspensa({ trialEndsAt: ts('2027-01-01T00:00:00Z') }, AGORA), false);
+    // Venceu em 19/12: carência até 24/12.
+    assert.equal(assinaturaSuspensa({ trialEndsAt: ts('2026-12-19T00:00:00Z') }, AGORA), false);
+    assert.equal(assinaturaSuspensa({ trialEndsAt: ts('2026-12-17T15:00:00Z') }, AGORA), true);
+    assert.equal(
+      assinaturaSuspensa({ trialEndsAt: ts('2026-10-01T00:00:00Z'), paidUntil: ts('2027-01-01T00:00:00Z') }, AGORA),
+      false,
+    );
+    // Sem trialEndsAt: início + 90 dias.
+    assert.equal(assinaturaSuspensa({ startedAt: ts('2026-09-01T00:00:00Z') }, AGORA), true);
+    assert.equal(assinaturaSuspensa({ startedAt: ts('2026-10-01T00:00:00Z') }, AGORA), false);
+  });
+
+  it('tamanho com nome repetido no cadastro: só o primeiro (o cobrado) perde estoque', async () => {
+    const repo = new PedidosFalso();
+    repo.docs.set(`stores/${LOJA}/products/camisa`, {
+      name: 'Camisa',
+      sizes: [
+        { name: 'M', price: 50, stockByLocation: { principal: 2 } },
+        { name: 'M', price: 50, stockByLocation: { principal: 9 } },
+      ],
+    });
+    await criarPedido(repo, ANA, pedido({ itens: [{ pid: 'camisa', size: 'M', quantity: 2 }], totalEsperado: 100 }), AGORA);
+    assert.deepEqual(repo.doc('products/camisa')!.sizes, [
+      { name: 'M', price: 50, stockByLocation: { principal: 0 } },
+      { name: 'M', price: 50, stockByLocation: { principal: 9 } },
+    ]);
+  });
+
+  it('data preferida fora de 2000–2100 é recusa do pedido, não falha do banco', () => {
+    for (const preferredDate of [8.64e15, '0099-01-01T00:00:00Z', '2200-01-01']) {
+      assert.throws(
+        () => conferirPedido(pedido({ entrega: { method: 'retirada', preferredDate } })),
+        (e: unknown) => e instanceof ErroPedido && e.motivo === 'pedido_invalido',
+      );
+    }
   });
 });
 
