@@ -1,6 +1,6 @@
 # Pagamentos — estratégia e configuração
 
-Status: v1 — 2026-07-16 · atualizado em 2026-12-16 (L34: sem pagamento no site)
+Status: v1 — 2026-07-16 · atualizado em 2026-12-22 (L22: `criarPedido` no servidor, sem tela)
 
 > **Hoje (L34, 16/12/2026):** a loja não cobra pelo site. A compra termina
 > no WhatsApp da unidade (seção "Sem pagamento no site", abaixo). Cartão,
@@ -211,7 +211,72 @@ Código em `functions/src/pedido/`. Não leem nem gravam o banco: a
   `whatsapp_invalido`, `pedido_invalido`, `sem_chave`, `falha_temporaria`.
 - Código: `functions/src/recebimento/` (regra pura em `pix.ts`, casos em
   `recebimento.ts`, banco em `firestore_recebimento.ts`).
-- **Falta:** `criarPedido` (L22, junta a L20 com a conta e o código Pix da
-  L21, acima), as telas "Receber por Pix" e "Liberar" (L23). Nada publicado:
+- **Falta:** as telas "Receber por Pix" e "Liberar" (L23). Nada publicado:
   para valer no ar, `firebase deploy --only functions,firestore:rules` (só o
   dono).
+
+### O pedido nasce no servidor (L22 — `criarPedido`, 22/12/2026, sem tela)
+
+Código em `functions/src/pedido/criar_pedido.ts` (conferência e decisão
+puras) e `firestore_pedidos.ts` (banco). Junta a L20 (Pix da loja) com a
+conta e o código Pix da L21. Nada publicado; o site passa a chamar na L24.
+
+- **`criarPedido({storeId, itens[{pid, size, quantity, locationId}],
+  endereco, entrega{method, zoneId, preferredDate}, totalEsperado,
+  chaveDaTentativa})` → `{orderId, total}`.** `endereco` no formato de
+  `Address.toMap` (`street`, `number`, `complement`, `district`, `zipCode`,
+  `city`, `state`), obrigatório fora da retirada (rua, bairro, cidade e UF).
+  `preferredDate` em texto ISO ou milissegundos. `chaveDaTentativa`: 8 a 100
+  letras, números, `_` ou `-`, uma por tentativa de compra. Até 50 linhas;
+  todas da mesma unidade (sem `locationId` = `principal`).
+- **Numa transação** (lê tudo antes de gravar): a marca da tentativa, a loja,
+  `recebimento/pix`, `customers/{uid}` (L30), `counters/ordercounter`
+  (ausente = 0), `locations/{id}` (ausente só vale para `principal`, a
+  unidade virtual), as `deliveryZones`, os produtos e os pedidos do cliente
+  com `status: 4` (até 4). Grava, nesta ordem: o `sizes` de cada produto
+  (estoque da unidade baixado; formato antigo vira `stockByLocation`, como o
+  app), `mudanca {id, motivo: 'venda_site'}` (id novo por tentativa: a
+  história do estoque da L38 conta como venda do site, não correção) e
+  `updatedAt`; o contador +1; `orders/{n}` com **create**; a marca
+  `pedidoTentativas/{sha256(uid + chave)}` (`uid`, `orderId`, `total`, `em`)
+  com **create**. Contador atrasado com `orders/{n}` já existente não
+  sobrescreve: a transação falha (`falha_temporaria`).
+- **O pedido:** os campos que `Order.fromDocument` já lê (`items` da conta,
+  `price`, `productsPrice`, `deliveryPrice`, `serviceFee` 0, `platformFee` 0,
+  `user`, `address` — `{}` na retirada sem endereço —, `status: 4`,
+  `payment: 'Pix direto para a loja'`, `locationId`, `shipping` com `method`,
+  `zoneId` da área usada e `preferredDate`, `date` do servidor), mais
+  `cliente {nome}` (o `name` do cadastro na loja) e o mapa `pagamento`:
+  `forma: 'pix_loja'`, `situacao: 'aguardando'`, `valor`, `venceEm`
+  (criação + 24 h), `identificador` (`LOJAJU41`: o endereço da loja em
+  maiúsculas sem `_`/`-` e o número, até 25 — endereço longo é cortado,
+  nunca o número; é o mesmo do código Pix), `copiaECola`, `recebedor`,
+  `whatsappDaLoja`, `chaveDaTentativa`.
+- **Loja suspensa:** além de `active`, a assinatura é conferida pelas datas,
+  como `Subscription.statusAt` do app: cobertura (`trialEndsAt`, ou
+  `startedAt` + 90 dias, ou `paidUntil` se maior) + 5 dias de carência
+  passou → `loja_nao_recebe`, mesmo com `active: true`.
+- **Estoque:** baixa só no primeiro tamanho com o nome escolhido (o que a
+  conta cobrou); nome repetido no cadastro não perde estoque.
+  `preferredDate` fora de 2000–2100 é `pedido_invalido`.
+- **Entrega própria com `zoneId`:** só aquela área vale (o cliente viu a
+  taxa dela); a conta confere se está ativa, é da unidade e cobre o bairro
+  ou a cidade. Sem `zoneId`, vale a primeira que cobre, e o id dela é gravado.
+- **A mesma tentativa:** a mesma chave do mesmo uid devolve o pedido já
+  criado, sem ler mais nada (vale mesmo se a loja deixou de receber depois).
+  A mesma chave de outra conta é outra tentativa. A coleção
+  `pedidoTentativas` não tem regra: só o servidor lê e grava.
+- **Recusas** (em `details.motivo`; `details.item` no nome do produto,
+  `details.total` no total novo): `sem_login`; `loja_invalida`;
+  `pedido_invalido` (forma torta); `pedido_vazio`; `endereco_invalido`;
+  `sem_cadastro` (não entrou na loja); `loja_nao_recebe` (loja inexistente,
+  inativa, sem `recebePix`, Pix não liberado, sem chave ou sem WhatsApp, ou
+  Pix guardado que não monta o código — só o motivo vai ao log, nunca a
+  chave); `unidade_invalida`; `muitos_aguardando` (3 aguardando do cliente
+  na loja, `resource-exhausted`); `total_mudou` (`aborted`, diferença de
+  centavo); os da conta (`quantidade_invalida`, `produto_sumiu`,
+  `tamanho_sumiu`, `preco_invalido`, `sem_estoque`, `entrega_indisponivel`,
+  `valor_alto`); `falha_temporaria`. Recusa não grava nada.
+- **Não muda:** as regras (`orders` create continua `false`; o servidor
+  grava pelo Admin SDK). A gravação do estoque dispara a história do
+  estoque (L38), com o motivo `venda_site`.

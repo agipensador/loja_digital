@@ -16,6 +16,8 @@ import { registrarMudanca } from './estoque/registrar';
 import { criarLoja as criarLojaCaso } from './loja/criar_loja';
 import { FirestoreLojas } from './loja/firestore_lojas';
 import { ErroLoja } from './loja/regras';
+import { criarPedido as criarPedidoCaso, ErroPedido } from './pedido/criar_pedido';
+import { FirestorePedidos } from './pedido/firestore_pedidos';
 import { FirestoreRecebimento } from './recebimento/firestore_recebimento';
 import { ErroRecebimento } from './recebimento/pix';
 import {
@@ -83,6 +85,20 @@ function recebimento<T>(
 export const guardarPixDaLoja = recebimento('guardarPixDaLoja', guardarPix);
 /** `liberarRecebimento({storeId, liberar})` → `{liberado}` (só superadmin). */
 export const liberarRecebimento = recebimento('liberarRecebimento', liberarRecebimentoCaso);
+
+/**
+ * `criarPedido({storeId, itens, endereco, entrega, totalEsperado,
+ * chaveDaTentativa})` → `{orderId, total}` (L22). O pedido nasce aguardando
+ * pagamento, com preço, estoque e frete do banco; a chave Pix vai só no pedido.
+ */
+export const criarPedido = onCall({ region: REGIAO }, async (req) => {
+  try {
+    return await criarPedidoCaso(new FirestorePedidos(getFirestore()), req.auth, req.data);
+  } catch (e) {
+    if (!(e instanceof ErroPedido)) console.error('criarPedido: erro inesperado', e instanceof Error ? e.message : e);
+    throw paraHttpsError(e);
+  }
+});
 
 // Envio ao A2 (L3). A URL vem do `npm run key:issue` do A2 (ela não é
 // segredo: quem protege a porta é a chave de cada loja). Vazia = desligado,
