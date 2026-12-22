@@ -205,6 +205,10 @@ export function decidirMudanca(
   const uid = alvo.uid;
   if (loja.ownerUid && uid === loja.ownerUid) throw new ErroEquipe('dono_nao_sai');
   if (!loja.masters.includes(uid)) throw new ErroEquipe('nao_e_socio');
+  // Loja antiga sem `ownerUid`: o último sócio é o dono de fato. Tirá-lo
+  // deixaria `masters` vazio sem `pendingOwnerEmail` (a regra do app exige
+  // pelo menos 1), e a própria função recusaria pôr outro (`loja_sem_dono`).
+  if (loja.masters.length === 1) throw new ErroEquipe('dono_nao_sai');
   return {
     masters: loja.masters.filter((m) => m !== uid),
     registro: { acao: 'removeu', alvoUid: uid, porUid, origem: 'plataforma', em: agora },

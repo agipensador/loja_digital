@@ -267,15 +267,23 @@ describe('decidirMudanca e lerPedido', () => {
     assert.deepEqual(loja.masters, ['dona']);
   });
 
-  it('o superadmin não entra em masters (o porUid só vai ao registro)', () => {
+  it('quem chama vai só no porUid do registro', () => {
     const m = decidirMudanca('adicionar', email, { loja, cadastro: cad }, 'super', AGORA);
-    assert.ok(!m.masters.includes('super'));
     assert.equal(m.registro.porUid, 'super');
+    assert.equal(m.registro.alvoUid, 'mae');
   });
 
   it('loja antiga sem ownerUid: remover um sócio funciona', () => {
     const m = decidirMudanca('remover', { tipo: 'uid', uid: 'b' }, { loja: { masters: ['a', 'b'], ownerUid: '' }, cadastro: undefined }, 's', AGORA);
     assert.deepEqual(m.masters, ['a']);
+  });
+
+  it('loja antiga sem ownerUid: o último sócio não sai (a loja não fica sem dono)', () => {
+    const r: Retrato = { loja: { masters: ['a'], ownerUid: '' }, cadastro: undefined };
+    assert.throws(
+      () => decidirMudanca('remover', { tipo: 'uid', uid: 'a' }, r, 's', AGORA),
+      (e: unknown) => e instanceof ErroEquipe && e.motivo === 'dono_nao_sai',
+    );
   });
 
   it('lerPedido normaliza o e-mail', () => {
@@ -323,13 +331,24 @@ describe('FirestoreEquipe (banco real, Firestore falso)', () => {
       path: col,
       doc: (id?: string) => ref(`${col}/${id ?? `auto${++auto}`}`),
       where: (campo: string, _op: string, valor: unknown) => ({
-        limit: (n: number) => ({ consulta: { col, campo, valor, n } }),
+        limit: (n: number) => ({
+          consulta: { col, campo, valor, n },
+          // Consulta fora da transação fica marcada: a lista de passos dos
+          // testes não a aceita.
+          get: async () => {
+            passos.push(`fora query ${col}`);
+            return { docs: [], empty: true };
+          },
+        }),
       }),
     });
     const ref = (path: string) => ({
       path,
       collection: (c: string) => colecao(`${path}/${c}`),
-      get: async () => snap(path),
+      get: async () => {
+        passos.push(`fora get ${path}`);
+        return snap(path);
+      },
     });
     const db = {
       doc: (path: string) => ref(path),
@@ -382,7 +401,9 @@ describe('FirestoreEquipe (banco real, Firestore falso)', () => {
     const { db, docs, passos } = bancoFalso();
     const r = await mudarAdministrador(new FirestoreEquipe(db), PLATAFORMA, add('aal', 'Mae@Exemplo.com'), AGORA);
     assert.deepEqual(r, { masters: ['dona', 'mae'] });
+    // Fora da transação só a porta (superadmin); o resto é lido dentro dela.
     assert.deepEqual(passos, [
+      'fora get platform/superadmins/items/super',
       'get stores/aal',
       'query stores/aal/customers',
       'get stores/aal/staff/mae',
@@ -404,7 +425,12 @@ describe('FirestoreEquipe (banco real, Firestore falso)', () => {
   it('remover não consulta clientes', async () => {
     const { db, docs, passos } = bancoFalso([['stores/aal', { masters: ['dona', 'mae'], ownerUid: 'dona' }]]);
     await mudarAdministrador(new FirestoreEquipe(db), PLATAFORMA, rem('aal', 'mae'), AGORA);
-    assert.deepEqual(passos, ['get stores/aal', 'update stores/aal', 'set stores/aal/equipeHistorico/auto1']);
+    assert.deepEqual(passos, [
+      'fora get platform/superadmins/items/super',
+      'get stores/aal',
+      'update stores/aal',
+      'set stores/aal/equipeHistorico/auto1',
+    ]);
     assert.deepEqual(docs.get('stores/aal')!.masters, ['dona']);
   });
 
