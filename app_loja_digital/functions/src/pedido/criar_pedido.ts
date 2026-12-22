@@ -441,10 +441,13 @@ export function decidirPedido(p: PedidoConferido, uid: string, l: Leitura, agora
   const gravacoes: Gravacao[] = [];
   const porProduto = new Map<string, ItemDoPedido[]>();
   for (const i of conta.itens) porProduto.set(i.pid, [...(porProduto.get(i.pid) ?? []), i]);
+  // `mudanca` com id novo (um por tentativa): a história do estoque (L38)
+  // conta a baixa como venda do site, e não como correção.
+  const mudanca = { id: `site${idDaTentativa(uid, p.chaveDaTentativa).slice(0, 20)}`, motivo: 'venda_site' };
   for (const [pid, itens] of porProduto) {
     gravacoes.push({
       caminho: `products/${pid}`,
-      dados: { sizes: baixarEstoque(l.produtos[pid]!, itens, p.locationId) },
+      dados: { sizes: baixarEstoque(l.produtos[pid]!, itens, p.locationId), mudanca },
       modo: 'mesclar',
       campoDaHora: 'updatedAt',
     });

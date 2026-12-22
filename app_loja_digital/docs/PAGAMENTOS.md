@@ -235,7 +235,9 @@ conta e o código Pix da L21. Nada publicado; o site passa a chamar na L24.
   unidade virtual), as `deliveryZones`, os produtos e os pedidos do cliente
   com `status: 4` (até 4). Grava, nesta ordem: o `sizes` de cada produto
   (estoque da unidade baixado; formato antigo vira `stockByLocation`, como o
-  app) e `updatedAt`; o contador +1; `orders/{n}` com **create**; a marca
+  app), `mudanca {id, motivo: 'venda_site'}` (id novo por tentativa: a
+  história do estoque da L38 conta como venda do site, não correção) e
+  `updatedAt`; o contador +1; `orders/{n}` com **create**; a marca
   `pedidoTentativas/{sha256(uid + chave)}` (`uid`, `orderId`, `total`, `em`)
   com **create**. Contador atrasado com `orders/{n}` já existente não
   sobrescreve: a transação falha (`falha_temporaria`).
@@ -277,4 +279,4 @@ conta e o código Pix da L21. Nada publicado; o site passa a chamar na L24.
   `valor_alto`); `falha_temporaria`. Recusa não grava nada.
 - **Não muda:** as regras (`orders` create continua `false`; o servidor
   grava pelo Admin SDK). A gravação do estoque dispara a história do
-  estoque (L38) como qualquer mudança de produto.
+  estoque (L38), com o motivo `venda_site`.
