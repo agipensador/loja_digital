@@ -52,6 +52,13 @@ Um **único código-base** (Flutter + Firebase) que roda **N lojas**:
   lojas quiser (L30, 15/12 — antes era 1 conta = 1 loja, por
   `users/{uid}.storeId`). Cada loja só vê os clientes dela; quem é cliente
   de duas lojas não abre caminho para uma ver a outra.
+- **A plataforma não muda a equipe pelo app** (L45, 22/12): a regra de
+  `stores/{id}` não deixa o superadmin gravar `masters` nem `ownerUid` de
+  loja que já existe (mandar o mesmo valor passa). Ele continua com `plan`,
+  `subscription` e `active`. Pôr ou tirar Administrador pela plataforma é só
+  pela função `mudarAdministrador` (L44), que confere e registra. Superadmin
+  que também é sócio da loja segue a regra do sócio. Vale depois de publicar
+  as regras.
 
 ### 2.2 Planos e cobrança (mock agora, Mercado Pago depois)
 | Plano (id) | Nome exibido | Preço | App incluso? |
