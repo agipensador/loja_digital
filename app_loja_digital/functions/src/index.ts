@@ -86,21 +86,6 @@ export const guardarPixDaLoja = recebimento('guardarPixDaLoja', guardarPix);
 /** `liberarRecebimento({storeId, liberar})` → `{liberado}` (só superadmin). */
 export const liberarRecebimento = recebimento('liberarRecebimento', liberarRecebimentoCaso);
 
-// Equipe pela plataforma (L44): o superadmin põe e tira Administrador (sócio)
-// de qualquer loja, com registro em `stores/{id}/equipeHistorico`. O e-mail
-// nunca vai ao log.
-/** `mudarAdministrador({storeId, acao: 'adicionar', email} | {storeId, acao: 'remover', uid})` → `{masters}` (só superadmin). */
-export const mudarAdministrador = onCall({ region: REGIAO }, async (req) => {
-  try {
-    return await mudarAdministradorCaso(new FirestoreEquipe(getFirestore()), req.auth, req.data);
-  } catch (e) {
-    if (!(e instanceof ErroEquipe)) {
-      console.error('mudarAdministrador: erro inesperado', e instanceof Error ? e.name : typeof e);
-    }
-    throw paraHttpsError(e);
-  }
-});
-
 // Envio ao A2 (L3). A URL vem do `npm run key:issue` do A2 (ela não é
 // segredo: quem protege a porta é a chave de cada loja). Vazia = desligado,
 // e a oferta fica com a situação "sem_configuracao". Ver docs/A2_INTEGRACAO.md.
@@ -182,3 +167,18 @@ export const registrarEstoque = onDocumentWrittenWithAuthContext(
     }
   },
 );
+
+// Equipe pela plataforma (L44): o superadmin põe e tira Administrador (sócio)
+// de qualquer loja, com registro em `stores/{id}/equipeHistorico`. O e-mail
+// nunca vai ao log.
+/** `mudarAdministrador({storeId, acao: 'adicionar', email} | {storeId, acao: 'remover', uid})` → `{masters}` (só superadmin). */
+export const mudarAdministrador = onCall({ region: REGIAO }, async (req) => {
+  try {
+    return await mudarAdministradorCaso(new FirestoreEquipe(getFirestore()), req.auth, req.data);
+  } catch (e) {
+    if (!(e instanceof ErroEquipe)) {
+      console.error('mudarAdministrador: erro inesperado', e instanceof Error ? e.name : typeof e);
+    }
+    throw paraHttpsError(e);
+  }
+});
