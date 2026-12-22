@@ -18,7 +18,8 @@
 - Adicionar acha `stores/{id}/customers` pelo e-mail (minúsculas, sem
   espaços), exige `emailVerificado`, recusa conta bloqueada, quem já é sócio
   ou `staff`, loja sem dono (`masters` vazio) e a 4ª vaga. Remover tira o uid
-  de `masters`; o `ownerUid` nunca sai. O superadmin não entra em `masters`.
+  de `masters`; o `ownerUid` nunca sai, nem o último sócio de loja antiga
+  sem `ownerUid` (`dono_nao_sai`). Quem chama não entra em `masters`.
 - Tudo numa transação: loja, cadastro, `staff/{uid}`, `users/{uid}.blocked`,
   `masters` e um documento em `stores/{id}/equipeHistorico` com só `acao`,
   `alvoUid`, `porUid`, `origem: 'plataforma'` e `em` (sem e-mail e sem nome).
