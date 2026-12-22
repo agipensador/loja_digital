@@ -157,6 +157,29 @@ function quantidadeValida(q: unknown): q is number {
   return typeof q === 'number' && Number.isInteger(q) && q >= 1 && q <= QUANTIDADE_MAX;
 }
 
+/**
+ * A área de entrega própria que atende o endereço: ativa, da unidade, no
+ * mesmo estado e cobrindo o bairro ou a cidade. A primeira que cobre vale.
+ */
+export function areaDaEntrega<A extends AreaDoBanco>(
+  unidade: UnidadeDoBanco,
+  areas: A[],
+  endereco: EntradaDaConta['endereco'],
+): A | undefined {
+  // Igual a `DeliveryZonesManager.zoneFor`: área nunca cai em outro estado.
+  const ufDaUnidade = texto(unidade.state).trim().toUpperCase();
+  if (ufDaUnidade !== '' && ufDaUnidade !== (endereco.estado ?? '').trim().toUpperCase()) return undefined;
+  const bairro = normalizarLugar(endereco.bairro ?? '');
+  const cidade = normalizarLugar(endereco.cidade ?? '');
+  return areas.find((a) => {
+    if (!bool(a.active, true)) return false;
+    const daUnidade = typeof a.locationId === 'string' ? a.locationId : UNIDADE_PADRAO;
+    if (daUnidade !== unidade.id) return false;
+    const lugares = Array.isArray(a.districts) ? a.districts.map((d) => normalizarLugar(texto(d))) : [];
+    return (bairro !== '' && lugares.includes(bairro)) || (cidade !== '' && lugares.includes(cidade));
+  });
+}
+
 /** Frete em centavos do método escolhido, ou `null` se a unidade não oferece. */
 function frete(e: EntradaDaConta): number | null {
   const u = e.unidade;
@@ -169,18 +192,7 @@ function frete(e: EntradaDaConta): number | null {
       return bool(u.offersUber, false) ? centavos(u.uberFee ?? 0) : null;
     case 'entrega_propria': {
       if (!bool(u.offersOwnDelivery, false)) return null;
-      // Igual a `DeliveryZonesManager.zoneFor`: área nunca cai em outro estado.
-      const ufDaUnidade = texto(u.state).trim().toUpperCase();
-      if (ufDaUnidade !== '' && ufDaUnidade !== (e.endereco.estado ?? '').trim().toUpperCase()) return null;
-      const bairro = normalizarLugar(e.endereco.bairro ?? '');
-      const cidade = normalizarLugar(e.endereco.cidade ?? '');
-      const area = e.areas.find((a) => {
-        if (!bool(a.active, true)) return false;
-        const daUnidade = typeof a.locationId === 'string' ? a.locationId : UNIDADE_PADRAO;
-        if (daUnidade !== u.id) return false;
-        const lugares = Array.isArray(a.districts) ? a.districts.map((d) => normalizarLugar(texto(d))) : [];
-        return (bairro !== '' && lugares.includes(bairro)) || (cidade !== '' && lugares.includes(cidade));
-      });
+      const area = areaDaEntrega(u, e.areas, e.endereco);
       return area ? centavos(area.fee ?? 0) : null;
     }
     default:
