@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Firestore } from 'firebase-admin/firestore';
 import { paraHttpsError } from '../src/erros_http';
+import { motivoDoEvento } from '../src/estoque/historia';
 import {
   assinaturaSuspensa,
   conferirPedido,
@@ -561,6 +562,20 @@ describe('revisão da L22', () => {
       { name: 'M', price: 50, stockByLocation: { principal: 0 } },
       { name: 'M', price: 50, stockByLocation: { principal: 9 } },
     ]);
+  });
+
+  it('revisor: a baixa grava mudanca venda_site (L38), com id novo a cada pedido', async () => {
+    const repo = new PedidosFalso();
+    // Antes: a última gravação do app (L39) deixou uma mudanca de entrada.
+    const inicial = { ...repo.doc('products/camisa')!, mudanca: { id: 'app0000000000000001', motivo: 'entrada' } };
+    repo.docs.set(`stores/${LOJA}/products/camisa`, inicial);
+    await criarPedido(repo, ANA, pedido(), AGORA);
+    const depois1 = repo.doc('products/camisa')!;
+    // Sem `mudanca` nova, a história do estoque conta a venda do site como correção.
+    assert.equal(motivoDoEvento(inicial, depois1), 'venda_site');
+    await criarPedido(repo, BIA, pedido({ itens: [{ pid: 'camisa', size: 'M', quantity: 1 }], totalEsperado: 50 }), AGORA);
+    const depois2 = repo.doc('products/camisa')!;
+    assert.equal(motivoDoEvento(depois1, depois2), 'venda_site');
   });
 
   it('data preferida fora de 2000–2100 é recusa do pedido, não falha do banco', () => {
