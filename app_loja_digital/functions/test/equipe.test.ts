@@ -448,6 +448,15 @@ describe('FirestoreEquipe (banco real, Firestore falso)', () => {
     }
   });
 
+  it('emailVerificado ausente, false ou "true" (texto) → email_nao_confirmado', async () => {
+    for (const cadastro of [{}, { emailVerificado: false }, { emailVerificado: 'true' }]) {
+      const { db, passos } = bancoFalso([['stores/aal/customers/novo', { email: 'novo@exemplo.com', ...cadastro }]]);
+      const dados = add('aal', 'novo@exemplo.com');
+      assert.equal(await motivoDe(mudarAdministrador(new FirestoreEquipe(db), PLATAFORMA, dados, AGORA)), 'email_nao_confirmado');
+      assert.ok(!passos.some((p) => p.startsWith('set') || p.startsWith('update')), passos.join());
+    }
+  });
+
   it('lerLoja: masters só com textos, ownerUid ausente vira vazio', () => {
     assert.equal(lerLoja(undefined), undefined);
     assert.deepEqual(lerLoja({ masters: ['a', 7, '', null] }), { masters: ['a'], ownerUid: '' });
