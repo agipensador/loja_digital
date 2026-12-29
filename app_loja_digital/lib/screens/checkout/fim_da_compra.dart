@@ -1,5 +1,7 @@
+import 'package:app_loja_digital/models/pagamento_do_pedido.dart';
 import 'package:app_loja_digital/models/pedido_whatsapp.dart';
 import 'package:app_loja_digital/models/theme_manager.dart';
+import 'package:app_loja_digital/services/pedido_pelo_servidor.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
@@ -13,11 +15,16 @@ class ResumoDoPedido extends StatelessWidget {
     required this.loja,
     required this.pedidos,
     required this.entregaEscolhida,
+    this.pix = false,
   });
 
   final String loja;
   final List<PedidoDaUnidade> pedidos;
   final bool entregaEscolhida;
+
+  /// Pix direto (L24): um pedido por vez, o da primeira unidade; os itens
+  /// das outras ficam no carrinho para o próximo.
+  final bool pix;
 
   static const String textoNaoVai = 'não vai (sem WhatsApp)';
 
@@ -30,6 +37,7 @@ class ResumoDoPedido extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).primaryColor;
+    if (pix) return _doPix(primary);
     final varios = pedidos.length > 1;
     final saem = pedidos.where((p) => p.whatsapp != null).toList();
     // Com várias unidades, o total é o dos pedidos que saem (se algum sai).
@@ -98,7 +106,68 @@ class ResumoDoPedido extends StatelessWidget {
       ),
     );
   }
+
+  /// Pix direto: o resumo do pedido que sai agora (o da primeira unidade).
+  Widget _doPix(Color primary) {
+    final este = pedidos.isEmpty ? null : pedidos.first;
+    final outras = pedidos.skip(1).toList();
+    Widget linha(String rotulo, String valor, {TextStyle? estilo}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: <Widget>[
+          Expanded(child: Text(rotulo, style: estilo)),
+          const SizedBox(width: 8),
+          Text(valor, style: estilo),
+        ],
+      ),
+    );
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              outras.isEmpty || este == null
+                  ? 'Resumo do pedido'
+                  : 'Resumo do pedido (${nomeParaOPedido(loja, este, true)})',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+            ),
+            const SizedBox(height: 8),
+            linha('Itens', dinheiro(este?.centavosDosItens ?? 0)),
+            linha('Entrega', _entrega()),
+            const Divider(),
+            linha(
+              'Total',
+              dinheiro(este?.centavosTotal ?? 0),
+              estilo: TextStyle(
+                color: primary,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (outras.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  textoOutrasUnidadesDepois([
+                    for (final o in outras) nomeParaOPedido(loja, o, true),
+                  ]),
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
+
+/// Pix direto com itens de mais de uma unidade: um pedido por vez.
+String textoOutrasUnidadesDepois(List<String> unidades) =>
+    'Os itens de ${unidades.join(', ')} ficam no carrinho para o próximo '
+    'pedido.';
 
 enum _Estado { conferindo, semRede, pronto }
 
@@ -119,7 +188,13 @@ class FimDaCompra extends StatefulWidget {
     required this.chave,
     required this.conferir,
     required this.abrir,
+    this.fazerPedidoPix,
   });
+
+  /// Pix direto liberado (L24): cria o pedido da primeira unidade no
+  /// servidor (e abre "Falta o pagamento"). Lança [RecusaDoPedido]. `null`:
+  /// loja sem Pix liberado, o pedido vai pelo WhatsApp (L34).
+  final Future<void> Function(PedidoDaUnidade pedido)? fazerPedidoPix;
 
   final String loja;
   final List<PedidoDaUnidade> pedidos;
@@ -145,6 +220,39 @@ class _FimDaCompraState extends State<FimDaCompra> {
   _Estado _estado = _Estado.conferindo;
   List<AvisoDoItem> _avisos = const [];
   int _vez = 0;
+
+  /// Pix: o pedido está indo ao servidor; e a recusa da última tentativa.
+  bool _enviando = false;
+  String? _erro;
+
+  bool get _pix => widget.fazerPedidoPix != null;
+
+  Future<void> _pedir(PedidoDaUnidade pedido) async {
+    setState(() {
+      _enviando = true;
+      _erro = null;
+    });
+    try {
+      await widget.fazerPedidoPix!(pedido);
+      if (!mounted) return;
+      setState(() => _enviando = false);
+    } on RecusaDoPedido catch (r) {
+      if (!mounted) return;
+      setState(() {
+        _enviando = false;
+        _erro = r.frase;
+        // O preço mudou: relê os produtos e o carrinho passa a mostrar o
+        // valor de agora (o aviso fica até o próximo toque).
+        if (r.totalMudou) _comecar();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _enviando = false;
+        _erro = textoPedidoNaoFeito;
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -195,12 +303,21 @@ class _FimDaCompraState extends State<FimDaCompra> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const Text(
-              textoPagamentoDesligado,
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-            ),
-            const SizedBox(height: 4),
-            const Text(textoCarrinhoGuardado),
+            if (_pix) ...[
+              const Text(
+                textoFormaPix,
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+              ),
+              const SizedBox(height: 4),
+              const Text(textoFormaPixDetalhe),
+            ] else ...[
+              const Text(
+                textoPagamentoDesligado,
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+              ),
+              const SizedBox(height: 4),
+              const Text(textoCarrinhoGuardado),
+            ],
             const SizedBox(height: 12),
             ..._acoes(context),
           ],
@@ -240,8 +357,81 @@ class _FimDaCompraState extends State<FimDaCompra> {
           ),
         ];
       case _Estado.pronto:
-        return _pronto();
+        return _pix ? _prontoPix() : _pronto();
     }
+  }
+
+  List<Widget> _avisosDosItens() => [
+    for (final a in _avisos)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(
+              a.seguraOEnvio ? Icons.error_outline : Icons.info_outline,
+              size: 18,
+              color: a.seguraOEnvio ? Colors.red : Colors.orange,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(a.texto)),
+          ],
+        ),
+      ),
+  ];
+
+  /// Pix direto: um botão, o pedido da primeira unidade.
+  List<Widget> _prontoPix() {
+    final segura = _avisos.any((a) => a.seguraOEnvio);
+    final este = widget.pedidos.isEmpty ? null : widget.pedidos.first;
+    final primary = Theme.of(context).primaryColor;
+    return <Widget>[
+      ..._avisosDosItens(),
+      if (segura)
+        const Text(
+          textoAjusteNoCarrinho,
+          style: TextStyle(fontWeight: FontWeight.w600),
+        )
+      else if (este != null) ...[
+        if (!widget.entregaEscolhida)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(textoEscolhaAEntrega),
+          ),
+        if (_erro != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(_erro!, style: const TextStyle(color: Colors.red)),
+          ),
+        ElevatedButton.icon(
+          key: const ValueKey('pedir-pix'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: primary,
+            foregroundColor: ThemeManager.onColor(primary),
+            disabledBackgroundColor: primary.withAlpha(100),
+            disabledForegroundColor: ThemeManager.onColor(
+              primary,
+            ).withAlpha(180),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+          ),
+          icon:
+              _enviando
+                  ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                  : const Icon(Icons.pix, size: 18),
+          label: Text(
+            _enviando
+                ? 'Fazendo o pedido...'
+                : 'Fazer o pedido · ${dinheiro(este.centavosTotal)}',
+          ),
+          onPressed:
+              widget.entregaEscolhida && !_enviando ? () => _pedir(este) : null,
+        ),
+      ],
+    ];
   }
 
   List<Widget> _pronto() {

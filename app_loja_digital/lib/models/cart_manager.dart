@@ -6,6 +6,8 @@ import 'package:app_loja_digital/models/delivery_option.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:app_loja_digital/services/banco_do_cadastro.dart';
+import 'package:app_loja_digital/services/pedido_pelo_servidor.dart'
+    show TentativaDeCompra;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
@@ -82,6 +84,24 @@ class CartManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// A mesma forma de entrega com a taxa ou a área de agora (a loja mudou
+  /// enquanto o cliente estava na tela). O dia escolhido fica, se ainda há
+  /// área.
+  void trocarEntregaMantendoODia(DeliveryOption option) {
+    deliveryOption = option;
+    if (option.zone == null) {
+      selectedDeliveryDate = null;
+    } else if (selectedDeliveryDate == null) {
+      final dates = option.zone!.nextDates(count: 1);
+      selectedDeliveryDate = dates.isEmpty ? null : dates.first;
+    }
+    notifyListeners();
+  }
+
+  /// Chave da compra em andamento (L24): sobrevive a sair da tela Entrega e
+  /// voltar; troca de conta ou de loja começa outra.
+  final TentativaDeCompra tentativa = TentativaDeCompra();
+
   void setSelectedDeliveryDate(DateTime date) {
     selectedDeliveryDate = date;
     notifyListeners();
@@ -100,6 +120,7 @@ class CartManager extends ChangeNotifier {
     if (!_conta.trocar(uid, Tenant.storeId)) return;
 
     _userId = uid;
+    tentativa.concluir();
     items.clear();
     address = null;
     deliveryOption = null;
@@ -261,6 +282,29 @@ class CartManager extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  /// Tira do carrinho os itens da unidade [locationId] (L24: o pedido dela
+  /// já foi criado no servidor). Saem da tela na hora; se apagar no banco
+  /// falhar, não é erro do pedido: devolve `false` e a linha volta na
+  /// próxima carga do carrinho.
+  Future<bool> tirarDaUnidade(String locationId) async {
+    final uid = _userId;
+    final saem = items.where((cp) => cp.locationId == locationId).toList();
+    items.removeWhere((cp) => cp.locationId == locationId);
+    notifyListeners();
+    if (uid == null) return true;
+    final loja = Tenant.storeId;
+    try {
+      await Future.wait([
+        for (final cp in saem)
+          if (cp.id != null) _linhas.apagar(loja, uid, cp.id!),
+      ]);
+      return true;
+    } catch (e) {
+      debugPrint('Pedido criado, mas o carrinho não limpou: $e');
+      return false;
+    }
   }
 
   /// Troca os produtos dos itens pelos relidos agora (L34: conferência do

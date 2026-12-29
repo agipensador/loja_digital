@@ -1,5 +1,6 @@
 import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/models/item_size.dart';
+import 'package:app_loja_digital/models/pagamento_do_pedido.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Dinheiro sempre com 2 casas (evita 559.4000000000001 no banco).
@@ -210,15 +211,18 @@ class Order {
       Map<String, dynamic>.from(data['shipping'] as Map? ?? {}),
     );
     final change = data['deliveryChange'] as Map?;
-    deliveryChange =
-        change == null
-            ? null
-            : DeliveryChange.fromMap(Map<String, dynamic>.from(change));
+    deliveryChange = change == null
+        ? null
+        : DeliveryChange.fromMap(Map<String, dynamic>.from(change));
     final adj = data['adjustment'] as Map?;
-    adjustment =
-        adj == null
-            ? null
-            : OrderAdjustment.fromMap(Map<String, dynamic>.from(adj));
+    adjustment = adj == null
+        ? null
+        : OrderAdjustment.fromMap(Map<String, dynamic>.from(adj));
+    pagamento = PagamentoDoPedido.deMapa(data['pagamento']);
+    final cliente = data['cliente'];
+    clienteNome = cliente is Map && cliente['nome'] is String
+        ? cliente['nome'] as String
+        : '';
   }
 
   DocumentReference<Map<String, dynamic>> get firestoreRef =>
@@ -247,6 +251,12 @@ class Order {
 
   DeliveryChange? deliveryChange;
   OrderAdjustment? adjustment;
+
+  /// Pix direto (L24): `null` em pedido de antes da `criarPedido`.
+  PagamentoDoPedido? pagamento;
+
+  /// Nome do cliente copiado no pedido pelo servidor (vazio no antigo).
+  String clienteNome = '';
 
   String get statusText => getStatusText(status);
 

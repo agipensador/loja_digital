@@ -48,6 +48,9 @@ class TenantManager extends ChangeNotifier {
   /// A loja pode vender agora? (bloqueia checkout quando suspensa)
   bool get canSell => store?.canSell ?? true;
 
+  /// Pix direto liberado pela InfoRizz (L20/L24).
+  bool get recebePix => store?.recebePix ?? false;
+
   SubscriptionStatus? get subscriptionStatus => store?.subscription.status;
 
   TenantManager updateUser(UserManager userManager) {
@@ -67,9 +70,8 @@ class TenantManager extends ChangeNotifier {
     staff = [];
     if (!isMaster) return;
     _staffSub = Tenant.col('staff').snapshots().listen((snap) {
-      staff =
-          snap.docs.map(StaffMember.fromDocument).toList()
-            ..sort((a, b) => a.name.compareTo(b.name));
+      staff = snap.docs.map(StaffMember.fromDocument).toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
       notifyListeners();
     }, onError: (Object e) => debugPrint('Erro ao ouvir equipe: $e'));
   }
@@ -138,11 +140,9 @@ class TenantManager extends ChangeNotifier {
     // Só pelo caminho da loja: as regras não deixam buscar clientes de todas.
     final QuerySnapshot<Map<String, dynamic>> snap;
     try {
-      snap =
-          await Tenant.col('customers')
-              .where('email', isEqualTo: email.trim().toLowerCase())
-              .limit(1)
-              .get();
+      snap = await Tenant.col(
+        'customers',
+      ).where('email', isEqualTo: email.trim().toLowerCase()).limit(1).get();
     } catch (e) {
       debugPrint('Busca de cliente por e-mail falhou: $e');
       return 'Não deu para buscar agora. Confira a internet e tente de novo.';
