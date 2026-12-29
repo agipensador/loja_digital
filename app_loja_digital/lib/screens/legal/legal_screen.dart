@@ -26,6 +26,11 @@ const String termosDoLojistaPixDireto =
     'confirma o pagamento no painel e responde pela venda, pela entrega e '
     'pelo reembolso.';
 
+/// Termos do lojista §1: como a loja paga a mensalidade. Opção A,
+/// recomendada pelo chat da Loja em 21/12. FALTA O SIM DO DONO: se ele
+/// escrever outra frase (opção B), troca só aqui.
+const String formasDaMensalidade = 'Pix (inclusive Pix Automático).';
+
 /// terms/privacy: para o CONSUMIDOR (quem compra na loja).
 /// storeTerms: contrato da plataforma com o LOJISTA (planos, taxas, limites).
 enum LegalDocument { terms, privacy, storeTerms }
@@ -152,7 +157,7 @@ const String _storeTermsText = '''
 • Pagamento mensal, ou 6 meses de uma vez com 10% de desconto, ou 12 meses
   de uma vez com 15% de desconto.
 • A loja pode trocar de plano a qualquer momento pelo app.
-• Formas: Pix (inclusive Pix Automático) ou cartão de crédito recorrente.
+• Formas: $formasDaMensalidade
 
 2. Recebimento das vendas
 $termosDoLojistaPixDireto
