@@ -6,6 +6,8 @@ import 'package:app_loja_digital/models/delivery_option.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:app_loja_digital/services/banco_do_cadastro.dart';
+import 'package:app_loja_digital/services/pedido_pelo_servidor.dart'
+    show TentativaDeCompra;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
@@ -82,6 +84,24 @@ class CartManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// A mesma forma de entrega com a taxa ou a área de agora (a loja mudou
+  /// enquanto o cliente estava na tela). O dia escolhido fica, se ainda há
+  /// área.
+  void trocarEntregaMantendoODia(DeliveryOption option) {
+    deliveryOption = option;
+    if (option.zone == null) {
+      selectedDeliveryDate = null;
+    } else if (selectedDeliveryDate == null) {
+      final dates = option.zone!.nextDates(count: 1);
+      selectedDeliveryDate = dates.isEmpty ? null : dates.first;
+    }
+    notifyListeners();
+  }
+
+  /// Chave da compra em andamento (L24): sobrevive a sair da tela Entrega e
+  /// voltar; troca de conta ou de loja começa outra.
+  final TentativaDeCompra tentativa = TentativaDeCompra();
+
   void setSelectedDeliveryDate(DateTime date) {
     selectedDeliveryDate = date;
     notifyListeners();
@@ -100,6 +120,7 @@ class CartManager extends ChangeNotifier {
     if (!_conta.trocar(uid, Tenant.storeId)) return;
 
     _userId = uid;
+    tentativa.concluir();
     items.clear();
     address = null;
     deliveryOption = null;

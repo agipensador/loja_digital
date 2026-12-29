@@ -23,15 +23,21 @@
   site.'", mas foi escrita antes da L34: desligar tiraria a venda pelo
   WhatsApp das lojas no ar (AAL, Armarinhos da Ju). A frase fica pronta em
   `textoLojaNaoVendePeloSite`, sem uso. Decisão para o Head.
-- Uma chave por tentativa (`TentativaDeCompra`): repetir a mesma compra
-  (rede caiu, toque duplo) devolve o mesmo pedido; mudou carrinho, endereço,
-  entrega ou total, chave nova. `total_mudou` relê os produtos e avisa "O
+- Uma chave por tentativa (`TentativaDeCompra`, guardada no carrinho:
+  sobrevive a sair da tela Entrega; recarregar a página perde): repetir a
+  mesma compra (rede caiu, toque duplo, só trocou o dia) devolve o mesmo
+  pedido; mudou carrinho, endereço, entrega ou total, chave nova. A
+  entrega guardada é conferida com a lista de agora: a loja mudou a taxa,
+  o carrinho passa a usar a nova e avisa, sem chamar o servidor. Conta
+  trocada enquanto o pedido ia: não abre a tela nem mexe no carrinho de
+  quem entrou (`fazerPedidoPix`). `total_mudou` relê os produtos e avisa "O
   valor mudou, confira."; as outras recusas mostram a frase do servidor; sem
   resposta, "Tente de novo: o mesmo pedido não é feito duas vezes".
 - Várias unidades no carrinho: um pedido por vez (o da primeira unidade);
   os itens das outras ficam no carrinho. Com Pix, o motoboy entra pela taxa
   da unidade (`uberFee`), sem a estimativa por distância (o servidor cobra
-  assim).
+  assim), com "Valor da loja para o motoboy."; unidade sem `uberFee` não
+  oferece motoboy no Pix (o Pix sairia sem o frete).
 - Pedido criado: os itens daquela unidade saem do carrinho; se apagar
   falhar, não é erro do pedido. Trocar de conta com "Falta o pagamento"
   aberta volta ao início. `Order` lê `pagamento` e `cliente.nome`.

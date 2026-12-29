@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:app_loja_digital/models/address.dart';
+import 'package:app_loja_digital/models/cart_manager.dart';
 import 'package:app_loja_digital/models/cart_product.dart';
 import 'package:app_loja_digital/models/delivery_option.dart';
+import 'package:app_loja_digital/models/pagamento_do_pedido.dart'
+    show textoValorMudou;
+import 'package:app_loja_digital/models/pedido_whatsapp.dart';
 import 'package:app_loja_digital/services/criacao_de_loja.dart'
     show regiaoDasFuncoes;
 import 'package:cloud_functions/cloud_functions.dart';
@@ -40,8 +45,9 @@ class RecusaDoPedido implements Exception {
 }
 
 const String textoSemRespostaDoPedido =
-    'O servidor não respondeu. Tente de novo: o mesmo pedido não é feito '
-    'duas vezes.';
+    'O servidor não respondeu. Tente de novo sem mudar nada: o mesmo pedido '
+    'não é feito duas vezes. Se sair desta tela, confira em Meus pedidos '
+    'antes de pedir de novo.';
 const String textoPedidoNaoFeito =
     'Não deu para fazer o pedido agora. Tente de novo.';
 
@@ -140,6 +146,93 @@ Map<String, Object?> dadosDoPedido({
     'totalEsperado': totalEmCentavos / 100,
     'chaveDaTentativa': chaveDaTentativa,
   };
+}
+
+/// As formas de entrega com Pix direto: o motoboy vale a taxa fixa da
+/// unidade (é o que o servidor cobra); sem taxa, não aparece (o Pix sairia
+/// sem o frete).
+List<DeliveryOption> opcoesNoPix(List<DeliveryOption> opcoes) => [
+  for (final o in opcoes)
+    if (o.method != DeliveryMethods.uber)
+      o
+    else if (centavos(o.fee) > 0)
+      DeliveryOption(
+        method: o.method,
+        fee: o.fee,
+        title: o.title,
+        detail: 'Valor da loja para o motoboy.',
+      ),
+];
+
+/// Faz o pedido de [pedido] (os itens de uma unidade) no servidor e devolve
+/// o número, ou `null` se a conta trocou enquanto ele ia (o pedido é da
+/// conta anterior: não abre a tela nem mexe no carrinho de quem entrou).
+///
+/// - A entrega guardada no carrinho é conferida com [opcoesAtuais] (a lista
+///   que a tela mostra agora): a loja mudou a taxa ou a área, o carrinho
+///   passa a usar a nova e a recusa é `total_mudou`, sem chamar o servidor
+///   (o total da tela era o velho).
+/// - A chave da tentativa fica no carrinho ([CartManager.tentativa]): sair
+///   da tela Entrega e voltar não sorteia outra.
+/// - Pedido criado: os itens daquela unidade saem do carrinho (sem esperar
+///   o banco; falhar não é erro do pedido).
+Future<String?> fazerPedidoPix({
+  required CartManager cart,
+  required CriadorDePedido criador,
+  required PedidoDaUnidade pedido,
+  required List<DeliveryOption> opcoesAtuais,
+  required String storeId,
+}) async {
+  final guardada = cart.deliveryOption;
+  if (guardada == null) {
+    throw const RecusaDoPedido('sem_entrega', textoEscolhaAEntrega);
+  }
+  DeliveryOption? atual;
+  for (final o in opcoesAtuais) {
+    if (o.method == guardada.method) atual = o;
+  }
+  if (atual == null) {
+    cart.selectDeliveryOption(null);
+    throw const RecusaDoPedido('entrega_indisponivel', textoEscolhaAEntrega);
+  }
+  if (centavos(atual.fee) != centavos(guardada.fee) ||
+      atual.zone?.id != guardada.zone?.id) {
+    cart.trocarEntregaMantendoODia(atual);
+    throw const RecusaDoPedido('total_mudou', textoValorMudou);
+  }
+
+  final uid = cart.userId;
+  final dia = guardada.zone == null ? null : cart.selectedDeliveryDate;
+  // O dia preferido não entra: trocar só o dia depois de uma resposta
+  // perdida devolve o mesmo pedido em vez de criar outro.
+  final chave = cart.tentativa.chavePara(
+    [
+      uid,
+      chaveDoCarrinho(cart.items),
+      cart.address?.toString(),
+      guardada.method,
+      guardada.zone?.id,
+      pedido.centavosTotal,
+    ].join('#'),
+  );
+  final criado = await criador.criar(
+    dadosDoPedido(
+      storeId: storeId,
+      itens: [
+        for (final cp in cart.items)
+          if (cp.locationId == pedido.unidadeId) cp,
+      ],
+      entrega: guardada,
+      endereco: cart.address,
+      diaPreferido: dia,
+      totalEmCentavos: pedido.centavosTotal,
+      chaveDaTentativa: chave,
+    ),
+  );
+  if (cart.userId != uid) return null;
+  cart.tentativa.concluir();
+  unawaited(cart.tirarDaUnidade(pedido.unidadeId));
+  return criado.orderId;
 }
 
 /// A chave da tentativa de compra aberta na tela. Enquanto o que ela cobre

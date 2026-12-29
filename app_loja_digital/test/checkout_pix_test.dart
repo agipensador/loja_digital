@@ -149,6 +149,23 @@ class _Linhas implements LinhasDoCarrinho {
   }
 }
 
+class _Criador implements CriadorDePedido {
+  int falharVezes = 0;
+  Completer<void>? segurar;
+  final List<Map<String, Object?>> enviados = [];
+
+  @override
+  Future<PedidoCriado> criar(Map<String, Object?> dados) async {
+    enviados.add(dados);
+    if (segurar != null) await segurar!.future;
+    if (falharVezes > 0) {
+      falharVezes--;
+      throw recusaDaFuncao('internal', 'internal', null);
+    }
+    return const PedidoCriado(orderId: '41', total: 5);
+  }
+}
+
 void main() {
   group('dadosDoPedido (o que vai para a criarPedido)', () {
     final endereco = Address(
@@ -307,6 +324,224 @@ void main() {
       expect(await c.tirarDaUnidade('centro'), isFalse);
       expect(c.items.map((i) => i.productId), ['b']);
     });
+  });
+
+  group('fazerPedidoPix', () {
+    const retirada = DeliveryOption(
+      method: DeliveryMethods.pickup,
+      fee: 0,
+      title: 'Retirada',
+      detail: '',
+    );
+    final zona = DeliveryZone(id: 'z1', name: 'Centro', fee: 8);
+    final daLoja = DeliveryOption(
+      method: DeliveryMethods.ownDelivery,
+      fee: 8,
+      title: 'Entrega',
+      detail: '',
+      zone: zona,
+    );
+
+    Product prod(String id) => Product(
+      id: id,
+      name: id,
+      sizes: [
+        ItemSize(name: 'U', price: 5, stockByLocation: {'centro': 9}),
+      ],
+    )..selectedSize = ItemSize(name: 'U', price: 5, stockByLocation: {});
+
+    Future<CartManager> carrinho(_Linhas linhas, DeliveryOption entrega) async {
+      final c = CartManager(linhas: linhas)..trocarConta('ana');
+      await Future<void>.delayed(Duration.zero);
+      await c.addToCart(prod('a'), locationId: 'centro');
+      c.setAddress(
+        Address(
+          street: 'Rua A',
+          number: '1',
+          district: 'Centro',
+          city: 'NH',
+          state: 'RS',
+        ),
+      );
+      c.selectDeliveryOption(entrega);
+      return c;
+    }
+
+    PedidoDaUnidade pedidoDe(int centavosEntrega) => PedidoDaUnidade(
+      unidadeId: 'centro',
+      unidadeNome: 'Centro',
+      whatsapp: null,
+      itens: const [
+        ItemDoPedido(quantidade: 1, nome: 'a', variante: 'U', preco: 5),
+      ],
+      entrega: EntregaDoPedido(
+        metodo: 'x',
+        titulo: '',
+        valor: centavosEntrega / 100,
+      ),
+    );
+
+    test('deu certo: devolve o número e tira os itens da unidade', () async {
+      final linhas = _Linhas();
+      final c = await carrinho(linhas, retirada);
+      final criador = _Criador();
+      final id = await fazerPedidoPix(
+        cart: c,
+        criador: criador,
+        pedido: pedidoDe(0),
+        opcoesAtuais: const [retirada],
+        storeId: 'aal',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(id, '41');
+      expect(criador.enviados.single['totalEsperado'], 5.0);
+      expect(c.items, isEmpty);
+      expect(linhas.apagadas, ['id1']);
+    });
+
+    test('sem resposta e repete (até saindo da tela): mesma chave', () async {
+      final c = await carrinho(_Linhas(), retirada);
+      final criador = _Criador()..falharVezes = 1;
+      Future<String?> pedir() => fazerPedidoPix(
+        cart: c,
+        criador: criador,
+        pedido: pedidoDe(0),
+        opcoesAtuais: const [retirada],
+        storeId: 'aal',
+      );
+      await expectLater(pedir(), throwsA(isA<RecusaDoPedido>()));
+      // A tela Entrega fechou e abriu de novo: a chave está no carrinho.
+      expect(await pedir(), '41');
+      expect(
+        criador.enviados[0]['chaveDaTentativa'],
+        criador.enviados[1]['chaveDaTentativa'],
+      );
+    });
+
+    test(
+      'trocou só o dia preferido depois da resposta perdida: mesma chave',
+      () async {
+        final c = await carrinho(_Linhas(), daLoja);
+        final criador = _Criador()..falharVezes = 1;
+        Future<String?> pedir() => fazerPedidoPix(
+          cart: c,
+          criador: criador,
+          pedido: pedidoDe(800),
+          opcoesAtuais: [daLoja],
+          storeId: 'aal',
+        );
+        await expectLater(pedir(), throwsA(isA<RecusaDoPedido>()));
+        c.setSelectedDeliveryDate(DateTime(2027, 1, 8));
+        await pedir();
+        expect(
+          criador.enviados[0]['chaveDaTentativa'],
+          criador.enviados[1]['chaveDaTentativa'],
+        );
+      },
+    );
+
+    test(
+      'a loja mudou a taxa: o carrinho passa a usar a nova e avisa, sem chamar o servidor',
+      () async {
+        final c = await carrinho(_Linhas(), daLoja);
+        final criador = _Criador();
+        final nova = DeliveryOption(
+          method: DeliveryMethods.ownDelivery,
+          fee: 10,
+          title: 'Entrega',
+          detail: '',
+          zone: zona,
+        );
+        await expectLater(
+          fazerPedidoPix(
+            cart: c,
+            criador: criador,
+            pedido: pedidoDe(800),
+            opcoesAtuais: [nova],
+            storeId: 'aal',
+          ),
+          throwsA(
+            isA<RecusaDoPedido>().having(
+              (r) => r.totalMudou,
+              'totalMudou',
+              isTrue,
+            ),
+          ),
+        );
+        expect(criador.enviados, isEmpty);
+        expect(c.deliveryOption!.fee, 10);
+      },
+    );
+
+    test(
+      'a forma de entrega saiu da lista: pede para escolher de novo',
+      () async {
+        final c = await carrinho(_Linhas(), daLoja);
+        await expectLater(
+          fazerPedidoPix(
+            cart: c,
+            criador: _Criador(),
+            pedido: pedidoDe(800),
+            opcoesAtuais: const [retirada],
+            storeId: 'aal',
+          ),
+          throwsA(isA<RecusaDoPedido>()),
+        );
+        expect(c.deliveryOption, isNull);
+      },
+    );
+
+    test(
+      'trocou de conta enquanto o pedido ia: não mexe no carrinho de quem entrou',
+      () async {
+        final linhas = _Linhas();
+        final c = await carrinho(linhas, retirada);
+        final criador = _Criador()..segurar = Completer<void>();
+        final indo = fazerPedidoPix(
+          cart: c,
+          criador: criador,
+          pedido: pedidoDe(0),
+          opcoesAtuais: const [retirada],
+          storeId: 'aal',
+        );
+        c.trocarConta('bia');
+        await Future<void>.delayed(Duration.zero);
+        await c.addToCart(prod('a'), locationId: 'centro');
+        criador.segurar!.complete();
+        expect(await indo, isNull);
+        await Future<void>.delayed(Duration.zero);
+        expect(c.items, hasLength(1));
+        expect(linhas.apagadas, isEmpty);
+      },
+    );
+  });
+
+  test('Pix: motoboy pela taxa da loja; sem taxa, não aparece', () {
+    const uber = DeliveryOption(
+      method: DeliveryMethods.uber,
+      fee: 15,
+      title: 'Motoboy (Uber)',
+      detail: 'Estimativa pela distância; a loja confirma o valor.',
+    );
+    const uberZero = DeliveryOption(
+      method: DeliveryMethods.uber,
+      fee: 0,
+      title: 'Motoboy (Uber)',
+      detail: '',
+    );
+    const correios = DeliveryOption(
+      method: DeliveryMethods.correios,
+      fee: 20,
+      title: 'Correios',
+      detail: '',
+    );
+    final pix = opcoesNoPix(const [uber, correios]);
+    expect(pix.map((o) => o.method), ['uber', 'correios']);
+    expect(pix.first.fee, 15);
+    expect(pix.first.detail, 'Valor da loja para o motoboy.');
+    expect(opcoesNoPix(const [uberZero, correios]).map((o) => o.method), [
+      'correios',
+    ]);
   });
 
   group('TentativaDeCompra (repetir não duplica)', () {

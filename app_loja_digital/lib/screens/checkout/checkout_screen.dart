@@ -117,7 +117,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     // Pix direto: o servidor cobra o motoboy pela taxa da unidade
     // (`uberFee`); a estimativa pela distância não entra no total.
     if (context.watch<TenantManager>().recebePix) {
-      return DeliveryOption.forLocation(location, zone);
+      return _ultimasOpcoes = opcoesNoPix(
+        DeliveryOption.forLocation(location, zone),
+      );
     }
     _estimateUber(location, address.zipCode);
     return DeliveryOption.forLocation(
@@ -130,43 +132,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   late final CriadorDePedido _criador =
       widget.criador ?? CriadorDePedidoNoServidor();
 
-  final TentativaDeCompra _tentativa = TentativaDeCompra();
+  /// A lista de entrega que a tela mostrou por último (Pix).
+  List<DeliveryOption> _ultimasOpcoes = const [];
 
   Future<void> _fazerPedidoPix(PedidoDaUnidade pedido) async {
-    final cart = context.read<CartManager>();
-    final opcao = cart.deliveryOption;
-    if (opcao == null) {
-      throw const RecusaDoPedido('sem_entrega', textoEscolhaAEntrega);
+    final orderId = await fazerPedidoPix(
+      cart: context.read<CartManager>(),
+      criador: _criador,
+      pedido: pedido,
+      opcoesAtuais: _ultimasOpcoes,
+      storeId: Tenant.storeId,
+    );
+    if (orderId != null && mounted) {
+      widget.abrirPagamento(context, orderId);
     }
-    final dia = opcao.zone == null ? null : cart.selectedDeliveryDate;
-    final chave = _tentativa.chavePara(
-      [
-        chaveDoCarrinho(cart.items),
-        cart.address?.toString(),
-        opcao.method,
-        opcao.zone?.id,
-        dia?.toIso8601String(),
-        pedido.centavosTotal,
-      ].join('#'),
-    );
-    final criado = await _criador.criar(
-      dadosDoPedido(
-        storeId: Tenant.storeId,
-        itens: [
-          for (final cp in cart.items)
-            if (cp.locationId == pedido.unidadeId) cp,
-        ],
-        entrega: opcao,
-        endereco: cart.address,
-        diaPreferido: dia,
-        totalEmCentavos: pedido.centavosTotal,
-        chaveDaTentativa: chave,
-      ),
-    );
-    _tentativa.concluir();
-    if (mounted) widget.abrirPagamento(context, criado.orderId);
-    // O pedido já existe: limpar o carrinho que falhe não é erro de pedido.
-    await cart.tirarDaUnidade(pedido.unidadeId);
   }
 
   /// Relê os produtos e compara com o carrinho. Passar a usar o preço atual
