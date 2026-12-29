@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/models/order.dart';
 import 'package:app_loja_digital/models/pagamento_do_pedido.dart';
@@ -5,6 +7,7 @@ import 'package:app_loja_digital/models/theme_manager.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:app_loja_digital/screens/checkout/checkout_screen.dart'
     show abrirNoWhatsapp;
+import 'package:cloud_firestore/cloud_firestore.dart' show FieldValue;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -18,19 +21,33 @@ class PedidoParaPagar {
     required this.userId,
     required this.pagamento,
     this.cancelado = false,
+    this.aguardandoPagamento = true,
   });
 
   PedidoParaPagar.doPedido(Order o)
     : numero = o.orderId,
       userId = o.userId,
       pagamento = o.pagamento,
-      cancelado = o.status == Status.canceled;
+      cancelado = o.status == Status.canceled,
+      aguardandoPagamento = o.status == Status.pendingPayment;
 
   final String numero;
   final String userId;
   final PagamentoDoPedido? pagamento;
   final bool cancelado;
+
+  /// Status 4: só então o cliente pode avisar "Já paguei" (regra L28).
+  final bool aguardandoPagamento;
 }
+
+/// "Já paguei" (L28): marca a hora do aviso, com a hora do servidor. A
+/// regra só deixa uma vez, com o pedido aguardando pagamento.
+typedef AvisarQuePaguei = Future<void> Function(String orderId);
+
+Future<void> avisarQuePagueiNoBanco(String orderId) => Tenant.col('orders')
+    .doc(orderId)
+    .update({'pagamento.clienteAvisouEm': FieldValue.serverTimestamp()})
+    .timeout(const Duration(seconds: 10));
 
 /// Lê o pedido em tempo real (`null` = não existe).
 typedef LerPedido = Stream<PedidoParaPagar?> Function(String orderId);
@@ -61,10 +78,12 @@ class PagamentoPixScreen extends StatefulWidget {
     this.abrir = abrirNoWhatsapp,
     this.agora = DateTime.now,
     this.contaDaVez = contaLogada,
+    this.avisar = avisarQuePagueiNoBanco,
   });
 
   final String orderId;
   final LerPedido lerPedido;
+  final AvisarQuePaguei avisar;
   final void Function(String url) abrir;
   final DateTime Function() agora;
   final String? Function(BuildContext context) contaDaVez;
@@ -126,6 +145,10 @@ class _PagamentoPixScreenState extends State<PagamentoPixScreen> {
             cancelado: pedido.cancelado,
             agora: widget.agora(),
             abrir: widget.abrir,
+            avisarQuePaguei:
+                pedido.aguardandoPagamento
+                    ? () => widget.avisar(pedido.numero)
+                    : null,
           );
         },
       ),
@@ -142,6 +165,7 @@ class PagamentoPixView extends StatelessWidget {
     required this.cancelado,
     required this.agora,
     required this.abrir,
+    this.avisarQuePaguei,
   });
 
   final String numero;
@@ -149,6 +173,9 @@ class PagamentoPixView extends StatelessWidget {
   final bool cancelado;
   final DateTime agora;
   final void Function(String url) abrir;
+
+  /// `null`: o pedido não está no status 4 (sem "Já paguei").
+  final Future<void> Function()? avisarQuePaguei;
 
   @override
   Widget build(BuildContext context) {
@@ -244,6 +271,16 @@ class PagamentoPixView extends StatelessWidget {
               onPressed:
                   () => abrir(linkDoComprovante(p.whatsappDaLoja, numero)),
             ),
+          if (p.clienteAvisouEm != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              textoVoceAvisou(p.clienteAvisouEm!),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ] else if (p.aguardando && avisarQuePaguei != null) ...[
+            const SizedBox(height: 8),
+            _BotaoJaPaguei(avisar: avisarQuePaguei!),
+          ],
           const SizedBox(height: 12),
           const Text(
             textoSemPagamentoNoPrazo,
@@ -253,6 +290,59 @@ class PagamentoPixView extends StatelessWidget {
       ],
     );
   }
+}
+
+/// "Já paguei": grava o aviso e espera; a frase "Você avisou a loja em…"
+/// chega pelo próprio pedido, quando o servidor devolve a hora.
+class _BotaoJaPaguei extends StatefulWidget {
+  const _BotaoJaPaguei({required this.avisar});
+
+  final Future<void> Function() avisar;
+
+  @override
+  State<_BotaoJaPaguei> createState() => _BotaoJaPagueiState();
+}
+
+class _BotaoJaPagueiState extends State<_BotaoJaPaguei> {
+  bool _indo = false;
+
+  /// Sem rede: o aviso ficou na fila do Firestore e vai sozinho quando a
+  /// conexão voltar. O botão fica desligado para não enfileirar outro.
+  bool _naFila = false;
+
+  Future<void> _avisar() async {
+    setState(() => _indo = true);
+    try {
+      await widget.avisar();
+    } on TimeoutException {
+      if (!mounted) return;
+      _naFila = true;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(textoAvisoNaFila)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(textoAvisoNaoFoi)));
+    }
+    if (mounted) setState(() => _indo = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    key: const ValueKey('ja-paguei'),
+    icon:
+        _indo
+            ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+            : const Icon(Icons.check, size: 18),
+    label: const Text(textoJaPaguei),
+    onPressed: _indo || _naFila ? null : _avisar,
+  );
 }
 
 class _Aviso extends StatelessWidget {

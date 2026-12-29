@@ -9,6 +9,23 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-29 — "Meus pedidos" mostra o pagamento e "Já paguei" (tarefa L28, Opus)
+
+- **Meus pedidos:** pedido com `pagamento` no status 4 mostra "Aguardando
+  pagamento", "Pague até DD/MM às HH:MM" (ou "Prazo vencido") e "Ver como
+  pagar", que abre a tela da L24; confirmado mostra "Pagamento confirmado";
+  cancelado e pedido antigo sem `pagamento` ficam como antes
+  (`lib/screens/pagamento_pix/pagamento_no_pedido.dart`).
+- **"Já paguei"** na tela de pagamento grava `pagamento.clienteAvisouEm`
+  (hora do servidor) e vira "Você avisou a loja em DD/MM HH:MM"; sem rede,
+  avisa e deixa tentar de novo. Some com o pedido confirmado, cancelado ou
+  fora do status 4.
+- **Regra nova** (`firestore.rules`, pedidos): o dono do pedido grava só
+  `pagamento.clienteAvisouEm`, uma vez, igual a `request.time`, com o
+  pedido no status 4 e o pagamento aguardando. Testes de regra 135/135.
+- **Antes do app novo ir ao ar:** publicar esta regra (senão o "Já paguei"
+  dá "não deu para avisar"). Testes: `test/pagamento_meus_pedidos_test.dart`.
+
 ### Rodada 2026-12-29 — checkout pelo servidor e "Falta o pagamento" (tarefa L24, Opus)
 
 - **Loja com Pix liberado** (`stores/{id}.recebePix`, lido em

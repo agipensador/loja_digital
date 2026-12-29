@@ -73,6 +73,27 @@ String diaEHora(DateTime d) {
   return '${_dois(l.day)}/${_dois(l.month)} às ${_dois(l.hour)}:${_dois(l.minute)}';
 }
 
+/// "DD/MM HH:MM", na hora local de quem vê.
+String diaHora(DateTime d) {
+  final l = d.toLocal();
+  return '${_dois(l.day)}/${_dois(l.month)} ${_dois(l.hour)}:${_dois(l.minute)}';
+}
+
+// L28: "Meus pedidos" e "Já paguei".
+const String textoVerComoPagar = 'Ver como pagar';
+const String textoPrazoVencido = 'Prazo vencido';
+const String textoJaPaguei = 'Já paguei';
+const String textoAvisoNaoFoi =
+    'Não deu para avisar a loja agora. Tente de novo.';
+
+/// Sem rede o Firestore guarda o aviso e manda quando a conexão volta.
+const String textoAvisoNaFila =
+    'Sem internet agora. O aviso chega à loja assim que a conexão voltar.';
+
+String textoVoceAvisou(DateTime em) => 'Você avisou a loja em ${diaHora(em)}';
+
+String textoPagueAteCurto(DateTime venceEm) => 'Pague até ${diaEHora(venceEm)}';
+
 // Textos da ficha `LOJA-pix-direto.md` ("Textos da tela"). Agente não muda.
 const String textoFormaPix = 'Pix direto para a loja';
 const String textoFormaPixDetalhe =

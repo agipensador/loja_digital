@@ -23,6 +23,7 @@ import {
   getDoc,
   getDocs,
   query,
+  serverTimestamp,
   setDoc,
   updateDoc,
   where,
@@ -1175,5 +1176,85 @@ describe('história do estoque (L38)', () => {
         updateDoc(doc(db(quem), 'stores/lojaB/products/p1'), { mudanca: { id: 'x', motivo: 'perda' } }),
       );
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// L28 (29/12): "Já paguei" — o cliente marca a hora do aviso no próprio
+// pedido aguardando pagamento, uma vez. Não muda situação, valor nem status.
+describe('"Já paguei" no pedido (L28)', () => {
+  const pôr = (caminho, dados) =>
+    env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), caminho), dados));
+  const pagamento = (extra = {}) => ({
+    forma: 'pix_loja',
+    situacao: 'aguardando',
+    valor: 30,
+    identificador: 'LOJAB7',
+    copiaECola: '000201',
+    recebedor: 'BIA',
+    whatsappDaLoja: '5551999998888',
+    chaveDaTentativa: 'abcdefgh12',
+    ...extra,
+  });
+  const pedido = (uid, extra = {}) => ({
+    user: uid,
+    locationId: 'principal',
+    status: 4,
+    price: 30,
+    items: [{ pid: 'p1', size: 'M', quantity: 1, price: 30 }],
+    pagamento: pagamento(),
+    ...extra,
+  });
+  const avisar = (quem, id, extra = {}) =>
+    updateDoc(doc(db(quem), `stores/lojaB/orders/${id}`), {
+      'pagamento.clienteAvisouEm': serverTimestamp(),
+      ...extra,
+    });
+
+  beforeEach(async () => {
+    await pôr('stores/lojaB/orders/p4', pedido('bia'));
+    await pôr('stores/lojaB/orders/confirmado', pedido('bia', {
+      status: 1,
+      pagamento: pagamento({ situacao: 'confirmado' }),
+    }));
+    await pôr('stores/lojaB/orders/cancelado', pedido('bia', { status: 0 }));
+    await pôr('stores/lojaB/orders/antigo', {
+      user: 'bia', locationId: 'principal', status: 4, price: 30,
+    });
+  });
+
+  test('o dono do pedido avisa uma vez, com a hora do servidor', async () => {
+    await assertSucceeds(avisar('bia', 'p4'));
+    // Já avisou: não grava de novo.
+    await assertFails(avisar('bia', 'p4'));
+  });
+
+  test('hora escolhida pelo cliente não vale', async () => {
+    await assertFails(
+      updateDoc(doc(db('bia'), 'stores/lojaB/orders/p4'), {
+        'pagamento.clienteAvisouEm': new Date(2026, 0, 1),
+      }),
+    );
+  });
+
+  test('não muda situação, valor, status nem outro campo junto', async () => {
+    await assertFails(avisar('bia', 'p4', { 'pagamento.situacao': 'confirmado' }));
+    await assertFails(avisar('bia', 'p4', { 'pagamento.valor': 1 }));
+    await assertFails(avisar('bia', 'p4', { status: 1 }));
+    await assertFails(avisar('bia', 'p4', { price: 1 }));
+    await assertFails(
+      updateDoc(doc(db('bia'), 'stores/lojaB/orders/p4'), { 'pagamento.situacao': 'confirmado' }),
+    );
+  });
+
+  test('outro cliente e visitante não avisam', async () => {
+    await assertFails(avisar('cliB', 'p4'));
+    await assertFails(avisar(null, 'p4'));
+  });
+
+  test('pedido confirmado, cancelado ou sem pagamento: não avisa', async () => {
+    await assertFails(avisar('bia', 'confirmado'));
+    await assertFails(avisar('bia', 'cancelado'));
+    await assertFails(avisar('bia', 'antigo'));
   });
 });
