@@ -31,8 +31,10 @@
   (`PlatformBilling.taxaNoPixDireto`, hoje 0).
 - Ficaram (fora do escopo): `payment_service.dart`, `MercadoPagoService`,
   `PlatformBilling.serviceFee` e os docs do Mercado Pago (voltam na L2). Os
-  Termos do lojista ainda citam "cartão de crédito recorrente" para a
-  mensalidade (cobrar a mensalidade é outra frente).
+  Termos do lojista §1 dizem que a mensalidade é paga por "Pix (inclusive
+  Pix Automático)." (opção A, constante `formasDaMensalidade` em
+  `legal_screen.dart`); **falta o sim do dono** — se ele escrever outra
+  frase, troca só a constante. Cobrar a mensalidade é outra frente.
 - Testes: `test/pix_direto_textos_test.dart`.
 
 ### Rodada 2026-12-21 — painel de estoque com motivo (tarefa L39, Opus)

@@ -76,6 +76,8 @@ void main() {
         expect(lojista, contains('3. Limites de uso'));
         expect(lojista, contains('4. Período gratuito'));
         expect(lojista, isNot(contains('Taxa de serviço por pedido')));
+        expect(lojista, contains('• Formas: $formasDaMensalidade'));
+        expect(lojista, isNot(contains('cartão')));
         naoPromete(lojista, onde: 'Termos do lojista');
       },
     );
