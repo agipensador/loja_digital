@@ -84,7 +84,11 @@ const String textoVerComoPagar = 'Ver como pagar';
 const String textoPrazoVencido = 'Prazo vencido';
 const String textoJaPaguei = 'Já paguei';
 const String textoAvisoNaoFoi =
-    'Não deu para avisar a loja agora. Confira a internet e tente de novo.';
+    'Não deu para avisar a loja agora. Tente de novo.';
+
+/// Sem rede o Firestore guarda o aviso e manda quando a conexão volta.
+const String textoAvisoNaFila =
+    'Sem internet agora. O aviso chega à loja assim que a conexão voltar.';
 
 String textoVoceAvisou(DateTime em) => 'Você avisou a loja em ${diaHora(em)}';
 

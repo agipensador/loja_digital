@@ -147,12 +147,37 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('sem rede: diz que não foi e deixa tentar de novo', (
+    testWidgets('sem rede: o aviso fica na fila e o botão não repete', (
+      tester,
+    ) async {
+      _alto(tester);
+      var avisos = 0;
+      await tester.pumpWidget(
+        tela(
+          _pagamento(),
+          avisar: () async {
+            avisos++;
+            throw TimeoutException('x');
+          },
+        ),
+      );
+      await tester.tap(find.text(textoJaPaguei));
+      await tester.pumpAndSettle();
+      expect(find.text(textoAvisoNaFila), findsOneWidget);
+      expect(find.text(textoAvisoNaoFoi), findsNothing);
+      final b = tester.widget<ButtonStyleButton>(
+        find.byKey(const ValueKey('ja-paguei')),
+      );
+      expect(b.onPressed, isNull);
+      expect(avisos, 1);
+    });
+
+    testWidgets('recusado: diz que não foi e deixa tentar de novo', (
       tester,
     ) async {
       _alto(tester);
       await tester.pumpWidget(
-        tela(_pagamento(), avisar: () async => throw TimeoutException('x')),
+        tela(_pagamento(), avisar: () async => throw StateError('negado')),
       );
       await tester.tap(find.text(textoJaPaguei));
       await tester.pumpAndSettle();
@@ -199,14 +224,15 @@ void main() {
       Widget comStatus(bool status4) => MaterialApp(
         home: PagamentoPixScreen(
           orderId: '41',
-          lerPedido: (_) => Stream.value(
-            PedidoParaPagar(
-              numero: '41',
-              userId: 'ana',
-              pagamento: _pagamento(),
-              aguardandoPagamento: status4,
-            ),
-          ),
+          lerPedido:
+              (_) => Stream.value(
+                PedidoParaPagar(
+                  numero: '41',
+                  userId: 'ana',
+                  pagamento: _pagamento(),
+                  aguardandoPagamento: status4,
+                ),
+              ),
           abrir: (_) {},
           agora: () => _antes,
           contaDaVez: (_) => 'ana',
@@ -228,14 +254,15 @@ void main() {
         MaterialApp(
           home: PagamentoPixScreen(
             orderId: '41',
-            lerPedido: (_) => Stream.value(
-              PedidoParaPagar(
-                numero: '41',
-                userId: 'ana',
-                pagamento: _pagamento(),
-                aguardandoPagamento: false,
-              ),
-            ),
+            lerPedido:
+                (_) => Stream.value(
+                  PedidoParaPagar(
+                    numero: '41',
+                    userId: 'ana',
+                    pagamento: _pagamento(),
+                    aguardandoPagamento: false,
+                  ),
+                ),
             abrir: (_) {},
             agora: () => _antes,
             contaDaVez: (_) => 'ana',

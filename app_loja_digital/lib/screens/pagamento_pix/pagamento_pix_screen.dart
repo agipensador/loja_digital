@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/models/order.dart';
 import 'package:app_loja_digital/models/pagamento_do_pedido.dart';
@@ -304,10 +306,20 @@ class _BotaoJaPaguei extends StatefulWidget {
 class _BotaoJaPagueiState extends State<_BotaoJaPaguei> {
   bool _indo = false;
 
+  /// Sem rede: o aviso ficou na fila do Firestore e vai sozinho quando a
+  /// conexão voltar. O botão fica desligado para não enfileirar outro.
+  bool _naFila = false;
+
   Future<void> _avisar() async {
     setState(() => _indo = true);
     try {
       await widget.avisar();
+    } on TimeoutException {
+      if (!mounted) return;
+      _naFila = true;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(textoAvisoNaFila)));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -329,7 +341,7 @@ class _BotaoJaPagueiState extends State<_BotaoJaPaguei> {
             )
             : const Icon(Icons.check, size: 18),
     label: const Text(textoJaPaguei),
-    onPressed: _indo ? null : _avisar,
+    onPressed: _indo || _naFila ? null : _avisar,
   );
 }
 
