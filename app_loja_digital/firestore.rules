@@ -374,7 +374,19 @@ service cloud.firestore {
              .diff(resource.data.deliveryChange).affectedKeys()
              .hasOnly(['status']) &&
            request.resource.data.deliveryChange.status in
-             ['accepted', 'rejected']);
+             ['accepted', 'rejected']) ||
+          // L28: "Já paguei" — o dono do pedido marca a hora do aviso, uma
+          // vez, com o pedido aguardando pagamento. Não muda situação,
+          // valor nem status.
+          (signedIn() && resource.data.user == request.auth.uid &&
+           resource.data.status == 4 &&
+           changed().hasOnly(['pagamento']) &&
+           resource.data.pagamento.situacao == 'aguardando' &&
+           !('clienteAvisouEm' in resource.data.pagamento) &&
+           request.resource.data.pagamento
+             .diff(resource.data.pagamento).affectedKeys()
+             .hasOnly(['clienteAvisouEm']) &&
+           request.resource.data.pagamento.clienteAvisouEm == request.time);
         allow delete: if isSuperAdmin();
       }
 
