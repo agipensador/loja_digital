@@ -2,12 +2,16 @@ import 'package:app_loja_digital/common/store_image.dart';
 import 'package:app_loja_digital/helpers/br_format.dart';
 import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/helpers/uber_link_helper.dart';
+import 'package:app_loja_digital/models/acoes_do_pedido.dart';
 import 'package:app_loja_digital/models/order.dart';
+import 'package:app_loja_digital/models/user_manager.dart';
+import 'package:app_loja_digital/screens/admin_orders/pagamento_no_painel.dart';
 import 'package:app_loja_digital/screens/orders/components/order_timeline.dart';
 import 'package:app_loja_digital/screens/pagamento_pix/pagamento_no_pedido.dart';
 import 'package:app_loja_digital/screens/pagamento_pix/pagamento_pix_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class OrderTile extends StatelessWidget {
@@ -90,6 +94,13 @@ class OrderTile extends StatelessWidget {
                   builder: (_) => PagamentoPixScreen(orderId: order.orderId),
                 ),
               ),
+            ),
+          // L25: a equipe vê o Pix esperando conferência.
+          if (showControls && order.esperaConfirmarPix)
+            PagamentoNoPainel(
+              pagamento: order.pagamento!,
+              cliente: order.clienteNome,
+              agora: DateTime.now(),
             ),
           if (order.deliveryChange != null &&
               order.deliveryChange!.status != 'applied')
@@ -235,8 +246,48 @@ class _AdminControlsState extends State<_AdminControls> {
 
   Future<void> _run(Future<void> Function() action) async {
     setState(() => _busy = true);
-    await action();
+    try {
+      await action();
+    } catch (e) {
+      // L25: erro não deixa o cartão girando; diz o que houve.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is PedidoJaMudou
+                  ? e.frase
+                  : 'Não deu para concluir agora. Tente de novo.',
+            ),
+          ),
+        );
+      }
+    }
     if (mounted) setState(() => _busy = false);
+  }
+
+  /// "Confirmar pagamento" (L25): confere no banco e grava numa transação.
+  Future<void> _confirmarPagamento() async {
+    final order = widget.order;
+    final p = order.pagamento;
+    if (p == null) return;
+    final uid = context.read<UserManager>().user?.id;
+    if (uid == null) return;
+    final ok = await ConfirmarPagamentoDialog.show(
+      context,
+      valor: p.valor,
+      identificador: p.identificador,
+      cliente: order.clienteNome,
+    );
+    if (!ok || !mounted) return;
+    await _run(() => confirmarPagamentoNoBanco(order.orderId, uid));
+  }
+
+  /// "Cancelar" pede confirmação e devolve o estoque numa transação (L25).
+  Future<void> _cancelar() async {
+    final order = widget.order;
+    final ok = await confirmarCancelamento(context, order.formattedId);
+    if (!ok || !mounted) return;
+    await _run(() => cancelarPedidoNoBanco(order.orderId));
   }
 
   /// Ao despachar (Em separação -> Em transporte), pergunta o método e o
@@ -303,9 +354,16 @@ class _AdminControlsState extends State<_AdminControls> {
       alignment: MainAxisAlignment.end,
       children: <Widget>[
         TextButton(
-          onPressed: () => _run(order.cancel),
+          key: const ValueKey('cancelar-pedido'),
+          onPressed: _cancelar,
           child: const Text('Cancelar', style: TextStyle(color: Colors.red)),
         ),
+        if (order.esperaConfirmarPix)
+          ElevatedButton(
+            key: const ValueKey('confirmar-pagamento'),
+            onPressed: _confirmarPagamento,
+            child: const Text('Confirmar pagamento'),
+          ),
         if (order.status != Status.delivered) ...[
           TextButton(
             onPressed: _pickDate,
@@ -340,10 +398,12 @@ class _AdminControlsState extends State<_AdminControls> {
               : () => _run(order.backStatus),
           child: const Text('Recuar'),
         ),
-        TextButton(
-          onPressed: order.nextStatus == null ? null : _advance,
-          child: const Text('Avançar'),
-        ),
+        // No Pix esperando conferência, só "Confirmar pagamento" avança.
+        if (!order.esperaConfirmarPix)
+          TextButton(
+            onPressed: order.nextStatus == null ? null : _advance,
+            child: const Text('Avançar'),
+          ),
       ],
     );
   }

@@ -9,6 +9,33 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-29 — painel: Pix primeiro, confirmar pagamento e cancelar com estoque (tarefa L25, Opus)
+
+- **Filtro e ordem:** "Aguardando pagamento" entra no filtro padrão e é o
+  primeiro chip; a lista põe o status 4 no topo, e dentro dele quem avisou
+  "Já paguei" primeiro (`compararNoPainel`, `lib/models/acoes_do_pedido.dart`).
+- **Cartão do Pix** (`lib/screens/admin_orders/pagamento_no_painel.dart`):
+  valor, cliente, identificador, "vence em 3 h" / "prazo vencido" e a hora
+  do aviso do cliente.
+- **"Confirmar pagamento"** (só no Pix aguardando): "Confira no seu banco:
+  R$ X · identificador · cliente" com a caixa "Conferi que o valor caiu";
+  transação confere status 4 e situação "aguardando" e grava `status: 1`,
+  `pagamento.situacao: 'confirmado'`, `confirmadoPor`, `confirmadoEm`
+  (servidor). O segundo funcionário vê "Este pagamento já foi confirmado."
+  "Avançar" some no Pix aguardando; pedido 4 antigo sem `pagamento` segue
+  com "Avançar" como antes.
+- **"Cancelar"** pede confirmação e, numa transação só, grava o status e
+  devolve o estoque de todos os itens (um produto, uma gravação, com
+  `mudanca` motivo `cancelamento` para a história do estoque); produto ou
+  tamanho apagado é pulado. O `Order.cancel` antigo (status primeiro, estoque
+  item a item depois) saiu.
+- **Soma do mês** (relatórios) não conta o status 4.
+- Erro numa ação do painel mostra a frase e não deixa o cartão girando.
+- **Atenção:** devolver estoque exige, como antes, a permissão de estoque
+  (regra de `products`); funcionário só com "pedidos" não consegue cancelar
+  (agora nada muda, em vez de cancelar sem devolver).
+- Testes: `test/painel_pix_test.dart`.
+
 ### Rodada 2026-12-29 — "Meus pedidos" mostra o pagamento e "Já paguei" (tarefa L28, Opus)
 
 - **Meus pedidos:** pedido com `pagamento` no status 4 mostra "Aguardando

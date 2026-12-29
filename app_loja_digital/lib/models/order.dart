@@ -338,9 +338,15 @@ class Order {
   }
 
   /// Próximo status: retirada pula "em transporte" (fica "pronto p/ retirar").
+  /// Pix da loja esperando a conferência: sai do status 4 só por
+  /// "Confirmar pagamento" (L25), nunca por "Avançar".
+  bool get esperaConfirmarPix =>
+      status == Status.pendingPayment && (pagamento?.aguardando ?? false);
+
   Status? get nextStatus {
     switch (status) {
       case Status.pendingPayment:
+        if (esperaConfirmarPix) return null;
         return Status.preparing;
       case Status.preparing:
         return shipping.isPickup ? Status.readyForPickup : Status.transporting;
@@ -381,42 +387,7 @@ class Order {
     await firestoreRef.update({'status': status.index});
   }
 
-  /// Cancela o pedido e devolve o estoque de cada item.
-  Future<void> cancel() async {
-    status = Status.canceled;
-    await firestoreRef.update({'status': status.index});
-
-    final firestore = FirebaseFirestore.instance;
-    for (final item in itemsData) {
-      final pid = item['pid'] as String?;
-      final size = item['size'] as String?;
-      final quantity = (item['quantity'] ?? 0) as int;
-      final locationId = (item['locationId'] as String?) ?? kDefaultLocationId;
-      if (pid == null || size == null) continue;
-
-      final productRef = Tenant.col('products').doc(pid);
-      await firestore.runTransaction((tx) async {
-        final snap = await tx.get(productRef);
-        if (!snap.exists) return;
-        final data = snap.data()!;
-        final sizes = List<Map<String, dynamic>>.from(
-          (data['sizes'] as List<dynamic>? ?? []).map(
-            (e) => Map<String, dynamic>.from(e as Map),
-          ),
-        );
-        for (var i = 0; i < sizes.length; i++) {
-          if (sizes[i]['name'] != size) continue;
-          final s = ItemSize.fromMap(sizes[i]);
-          s.setStockAt(locationId, s.stockAt(locationId) + quantity);
-          sizes[i] = s.toMap();
-        }
-        tx.update(productRef, {
-          'sizes': sizes,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      });
-    }
-  }
+  // Cancelar e confirmar o Pix: `acoes_do_pedido.dart` (L25, transação só).
 
   static String getStatusText(Status status) {
     switch (status) {

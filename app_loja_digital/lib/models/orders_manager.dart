@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_loja_digital/core/tenant.dart';
+import 'package:app_loja_digital/models/acoes_do_pedido.dart';
 import 'package:app_loja_digital/models/order.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
@@ -18,6 +19,8 @@ class OrdersManager extends ChangeNotifier {
 
   /// Filtros de status usados na tela de pedidos do admin.
   final Set<Status> statusFilter = {
+    // L25: o Pix esperando conferência aparece sem ligar filtro.
+    Status.pendingPayment,
     Status.preparing,
     Status.transporting,
     Status.readyForPickup,
@@ -102,9 +105,8 @@ class OrdersManager extends ChangeNotifier {
   }
 
   /// Pedidos do próprio usuário (funciona tanto para admin quanto cliente).
-  List<Order> get myOrders => orders
-      .where((o) => o.userId == userId && _matchesSearch(o))
-      .toList();
+  List<Order> get myOrders =>
+      orders.where((o) => o.userId == userId && _matchesSearch(o)).toList();
 
   /// Pedidos que a equipe pode ver: funcionário só das unidades dele.
   List<Order> get _teamOrders => orders
@@ -112,9 +114,12 @@ class OrdersManager extends ChangeNotifier {
       .toList();
 
   /// Lista aplicada aos filtros de status e busca (usada no painel admin).
-  List<Order> get filteredOrders => _teamOrders
-      .where((o) => statusFilter.contains(o.status) && _matchesSearch(o))
-      .toList();
+  /// Aguardando pagamento primeiro, quem avisou "Já paguei" no topo (L25).
+  List<Order> get filteredOrders =>
+      _teamOrders
+          .where((o) => statusFilter.contains(o.status) && _matchesSearch(o))
+          .toList()
+        ..sort(compararNoPainel);
 
   void setStatusFilter({required Status status, required bool enabled}) {
     if (enabled) {
@@ -125,7 +130,8 @@ class OrdersManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Pedidos NÃO cancelados criados dentro do mês de [month] (ano+mês).
+  /// Pedidos criados dentro do mês de [month] (ano+mês), sem os cancelados
+  /// e sem os que aguardam pagamento (L25: não pago não é receita).
   /// Usado pelo relatório financeiro do admin. Cálculo on-the-fly a partir
   /// dos pedidos já carregados em memória — se o histórico da loja crescer
   /// muito, trocar por query paginada por mês
@@ -133,20 +139,21 @@ class OrdersManager extends ChangeNotifier {
   List<Order> ordersForMonth(DateTime month) {
     return _teamOrders.where((o) {
       final date = o.date?.toDate();
-      if (date == null || o.status == Status.canceled) return false;
+      if (date == null || !contaNaSoma(o.status)) return false;
       return date.year == month.year && date.month == month.month;
     }).toList();
   }
 
   /// Receita da LOJA: produtos + frete. A taxa de serviço é da plataforma.
-  num monthRevenue(DateTime month) => ordersForMonth(month)
-      .fold<num>(0, (total, o) => total + o.productsPrice + o.deliveryPrice);
+  num monthRevenue(DateTime month) => ordersForMonth(
+    month,
+  ).fold<num>(0, (total, o) => total + o.productsPrice + o.deliveryPrice);
 
-  num monthProductsRevenue(DateTime month) => ordersForMonth(month)
-      .fold<num>(0, (total, o) => total + o.productsPrice);
+  num monthProductsRevenue(DateTime month) =>
+      ordersForMonth(month).fold<num>(0, (total, o) => total + o.productsPrice);
 
-  num monthDeliveryRevenue(DateTime month) => ordersForMonth(month)
-      .fold<num>(0, (total, o) => total + o.deliveryPrice);
+  num monthDeliveryRevenue(DateTime month) =>
+      ordersForMonth(month).fold<num>(0, (total, o) => total + o.deliveryPrice);
 
   int monthOrderCount(DateTime month) => ordersForMonth(month).length;
 
