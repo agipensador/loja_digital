@@ -263,6 +263,29 @@ class CartManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tira do carrinho os itens da unidade [locationId] (L24: o pedido dela
+  /// já foi criado no servidor). Saem da tela na hora; se apagar no banco
+  /// falhar, não é erro do pedido: devolve `false` e a linha volta na
+  /// próxima carga do carrinho.
+  Future<bool> tirarDaUnidade(String locationId) async {
+    final uid = _userId;
+    final saem = items.where((cp) => cp.locationId == locationId).toList();
+    items.removeWhere((cp) => cp.locationId == locationId);
+    notifyListeners();
+    if (uid == null) return true;
+    final loja = Tenant.storeId;
+    try {
+      await Future.wait([
+        for (final cp in saem)
+          if (cp.id != null) _linhas.apagar(loja, uid, cp.id!),
+      ]);
+      return true;
+    } catch (e) {
+      debugPrint('Pedido criado, mas o carrinho não limpou: $e');
+      return false;
+    }
+  }
+
   /// Troca os produtos dos itens pelos relidos agora (L34: conferência do
   /// estoque antes de enviar). Assim a tela e a mensagem usam o preço atual.
   /// Produto que sumiu ([lidos] com `null`) fica como estava: a tela já

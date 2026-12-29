@@ -4,10 +4,39 @@
 > o que já funciona, o que falta e o que só você (Giovanni) precisa fazer.
 > Detalhe técnico completo e checklist por fase: [ARQUITETURA_SAAS.md](ARQUITETURA_SAAS.md).
 
-**Última atualização:** 2026-12-22
+**Última atualização:** 2026-12-29
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
+
+### Rodada 2026-12-29 — checkout pelo servidor e "Falta o pagamento" (tarefa L24, Opus)
+
+- **Loja com Pix liberado** (`stores/{id}.recebePix`, lido em
+  `StoreAccount.recebePix`): a tela Entrega mostra "Pix direto para a loja"
+  e o botão "Fazer o pedido · R$ X"; o pedido nasce na `criarPedido` (L22),
+  sem transação no app (`lib/services/pedido_pelo_servidor.dart`). Depois
+  abre "Falta o pagamento" (`lib/screens/pagamento_pix/`): valor, prazo, QR
+  (`qr_flutter`), "Copiar código Pix", recebedor, identificador e "Enviar
+  comprovante pelo WhatsApp" (`wa.me`, "Pedido nº N — segue o comprovante").
+- **Loja sem Pix liberado:** continua o pedido pelo WhatsApp da L34, como
+  hoje. A tarefa pedia "botão desligado e 'Esta loja ainda não vende pelo
+  site.'", mas foi escrita antes da L34: desligar tiraria a venda pelo
+  WhatsApp das lojas no ar (AAL, Armarinhos da Ju). A frase fica pronta em
+  `textoLojaNaoVendePeloSite`, sem uso. Decisão para o Head.
+- Uma chave por tentativa (`TentativaDeCompra`): repetir a mesma compra
+  (rede caiu, toque duplo) devolve o mesmo pedido; mudou carrinho, endereço,
+  entrega ou total, chave nova. `total_mudou` relê os produtos e avisa "O
+  valor mudou, confira."; as outras recusas mostram a frase do servidor; sem
+  resposta, "Tente de novo: o mesmo pedido não é feito duas vezes".
+- Várias unidades no carrinho: um pedido por vez (o da primeira unidade);
+  os itens das outras ficam no carrinho. Com Pix, o motoboy entra pela taxa
+  da unidade (`uberFee`), sem a estimativa por distância (o servidor cobra
+  assim).
+- Pedido criado: os itens daquela unidade saem do carrinho; se apagar
+  falhar, não é erro do pedido. Trocar de conta com "Falta o pagamento"
+  aberta volta ao início. `Order` lê `pagamento` e `cliente.nome`.
+- **Antes do app novo ir ao ar:** a `criarPedido` (L22) publicada. Testes:
+  `test/checkout_pix_test.dart`.
 
 ### Rodada 2026-12-22 — a plataforma põe e tira Administrador de qualquer loja (tarefa L44, agente)
 

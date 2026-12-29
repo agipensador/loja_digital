@@ -9,6 +9,8 @@ import 'package:app_loja_digital/models/stores_manager.dart';
 import 'package:app_loja_digital/models/tenant_manager.dart';
 import 'package:app_loja_digital/models/theme_manager.dart';
 import 'package:app_loja_digital/screens/checkout/fim_da_compra.dart';
+import 'package:app_loja_digital/screens/pagamento_pix/pagamento_pix_screen.dart';
+import 'package:app_loja_digital/services/pedido_pelo_servidor.dart';
 import 'package:app_loja_digital/services/shipping_quote_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -37,17 +39,35 @@ void abrirNoWhatsapp(String url) {
   launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 }
 
-/// Tela "Entrega" (L34): endereço, forma de receber, resumo e o envio do
-/// pedido pelo WhatsApp da unidade. Não grava pedido, estoque nem contador.
+/// Abre "Falta o pagamento" no lugar do carrinho, do endereço e da entrega.
+void abrirPagamentoDoPedido(BuildContext context, String orderId) {
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute<void>(
+      builder: (_) => PagamentoPixScreen(orderId: orderId),
+    ),
+    (r) => r.isFirst,
+  );
+}
+
+/// Tela "Entrega": endereço, forma de receber e resumo. Loja com Pix
+/// liberado (L24): o pedido nasce no servidor (`criarPedido`) e abre "Falta
+/// o pagamento". Sem Pix liberado (L34): o pedido vai pelo WhatsApp da
+/// unidade, sem gravar nada.
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({
     super.key,
     this.lerProdutos = lerProdutosDoServidor,
     this.abrir = abrirNoWhatsapp,
+    this.criador,
+    this.abrirPagamento = abrirPagamentoDoPedido,
   });
 
   final LerProdutos lerProdutos;
   final void Function(String url) abrir;
+
+  /// `null`: a função `criarPedido` de verdade.
+  final CriadorDePedido? criador;
+  final void Function(BuildContext context, String orderId) abrirPagamento;
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
@@ -94,12 +114,59 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final location = stores.locationById(locationId);
     if (location == null) return [];
     final zone = zones.zoneFor(address, stores, locationId: locationId);
+    // Pix direto: o servidor cobra o motoboy pela taxa da unidade
+    // (`uberFee`); a estimativa pela distância não entra no total.
+    if (context.watch<TenantManager>().recebePix) {
+      return DeliveryOption.forLocation(location, zone);
+    }
     _estimateUber(location, address.zipCode);
     return DeliveryOption.forLocation(
       location,
       zone,
       uberEstimate: _uberEstimate,
     );
+  }
+
+  late final CriadorDePedido _criador =
+      widget.criador ?? CriadorDePedidoNoServidor();
+
+  final TentativaDeCompra _tentativa = TentativaDeCompra();
+
+  Future<void> _fazerPedidoPix(PedidoDaUnidade pedido) async {
+    final cart = context.read<CartManager>();
+    final opcao = cart.deliveryOption;
+    if (opcao == null) {
+      throw const RecusaDoPedido('sem_entrega', textoEscolhaAEntrega);
+    }
+    final dia = opcao.zone == null ? null : cart.selectedDeliveryDate;
+    final chave = _tentativa.chavePara(
+      [
+        chaveDoCarrinho(cart.items),
+        cart.address?.toString(),
+        opcao.method,
+        opcao.zone?.id,
+        dia?.toIso8601String(),
+        pedido.centavosTotal,
+      ].join('#'),
+    );
+    final criado = await _criador.criar(
+      dadosDoPedido(
+        storeId: Tenant.storeId,
+        itens: [
+          for (final cp in cart.items)
+            if (cp.locationId == pedido.unidadeId) cp,
+        ],
+        entrega: opcao,
+        endereco: cart.address,
+        diaPreferido: dia,
+        totalEmCentavos: pedido.centavosTotal,
+        chaveDaTentativa: chave,
+      ),
+    );
+    _tentativa.concluir();
+    if (mounted) widget.abrirPagamento(context, criado.orderId);
+    // O pedido já existe: limpar o carrinho que falhe não é erro de pedido.
+    await cart.tirarDaUnidade(pedido.unidadeId);
   }
 
   /// Relê os produtos e compara com o carrinho. Passar a usar o preço atual
@@ -145,6 +212,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         loja: loja,
         pedidos: pedidos,
         entregaEscolhida: cart.isDeliveryChosen,
+        pix: tenant.recebePix,
       ),
       fim: FimDaCompra(
         loja: loja,
@@ -155,6 +223,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         chave: chaveDoCarrinho(cart.items),
         conferir: _conferir,
         abrir: widget.abrir,
+        fazerPedidoPix: tenant.recebePix ? _fazerPedidoPix : null,
       ),
     );
   }

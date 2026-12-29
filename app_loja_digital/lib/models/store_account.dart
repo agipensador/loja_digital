@@ -23,6 +23,7 @@ class StoreAccount {
     this.closureRequested = false,
     this.conexaoA2 = const ConexaoA2(),
     this.vendedor,
+    this.recebePix = false,
   }) : masters = masters ?? [],
        planId = planId ?? PlanCatalog.unica.id,
        subscription = subscription ?? Subscription.startTrial();
@@ -49,6 +50,7 @@ class StoreAccount {
       closureRequested: (data['closureRequested'] ?? false) as bool,
       conexaoA2: ConexaoA2.fromMap(data['a2Connection']),
       vendedor: Vendedor.deDocumento(data['vendedor']),
+      recebePix: data['recebePix'] == true,
     );
   }
 
@@ -83,6 +85,10 @@ class StoreAccount {
   /// Quem vende (L41), público. Gravado pela tela Dados da loja, nunca
   /// por `toMap`.
   final Vendedor? vendedor;
+
+  /// A InfoRizz liberou o Pix direto (L20): só então o site cria pedido
+  /// pelo servidor (L24). Gravado só pelas funções, nunca por 	oMap.
+  final bool recebePix;
 
   Plan get plan => PlanCatalog.byId(planId);
 
