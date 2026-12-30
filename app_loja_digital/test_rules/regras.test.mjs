@@ -1258,3 +1258,68 @@ describe('"Já paguei" no pedido (L28)', () => {
     await assertFails(avisar('bia', 'antigo'));
   });
 });
+
+describe('confirmar o Pix no painel (L25)', () => {
+  const pôr = (caminho, dados) =>
+    env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), caminho), dados));
+  const pedido = (extra = {}) => ({
+    user: 'bia',
+    locationId: 'principal',
+    status: 4,
+    price: 30,
+    pagamento: { forma: 'pix_loja', situacao: 'aguardando', valor: 30 },
+    ...extra,
+  });
+  const confirmar = (quem, extra = {}) =>
+    updateDoc(doc(db(quem), 'stores/lojaB/orders/pix'), {
+      status: 1,
+      'pagamento.situacao': 'confirmado',
+      'pagamento.confirmadoPor': quem,
+      'pagamento.confirmadoEm': serverTimestamp(),
+      ...extra,
+    });
+
+  beforeEach(async () => {
+    await pôr('stores/lojaB/orders/pix', pedido());
+    await pôr('stores/lojaB/orders/pago', pedido({
+      status: 1,
+      pagamento: {
+        forma: 'pix_loja',
+        situacao: 'confirmado',
+        valor: 30,
+        confirmadoPor: 'func1',
+        confirmadoEm: new Date('2026-12-29T12:00:00Z'),
+      },
+    }));
+  });
+
+  test('a equipe confirma em seu nome, com a hora do servidor', async () => {
+    await assertSucceeds(confirmar('func1'));
+  });
+
+  test('em nome de outro ou com hora escolhida, não', async () => {
+    await assertFails(confirmar('func1', { 'pagamento.confirmadoPor': 'donaB' }));
+    await assertFails(confirmar('func1', {
+      'pagamento.confirmadoEm': new Date('2026-12-01T12:00:00Z'),
+    }));
+    await assertFails(updateDoc(doc(db('func1'), 'stores/lojaB/orders/pix'), {
+      status: 1,
+      'pagamento.situacao': 'confirmado',
+    }));
+  });
+
+  test('depois de confirmado, quem e quando não mudam; o resto segue', async () => {
+    const ref = (quem) => doc(db(quem), 'stores/lojaB/orders/pago');
+    await assertSucceeds(updateDoc(ref('func1'), { status: 2 }));
+    await assertFails(updateDoc(ref('donaB'), { 'pagamento.confirmadoPor': 'donaB' }));
+    await assertFails(updateDoc(ref('func1'), {
+      'pagamento.confirmadoEm': serverTimestamp(),
+    }));
+  });
+
+  test('pedido sem Pix: a equipe segue mexendo como antes', async () => {
+    await assertSucceeds(
+      updateDoc(doc(db('func1'), 'stores/lojaB/orders/o1'), { status: 1 }),
+    );
+  });
+});

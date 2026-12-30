@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_loja_digital/helpers/br_format.dart';
 import 'package:app_loja_digital/models/acoes_do_pedido.dart';
 import 'package:app_loja_digital/models/pagamento_do_pedido.dart';
@@ -6,22 +8,49 @@ import 'package:flutter/material.dart';
 // L25: o Pix no painel de pedidos (ficha `LOJA-pix-direto.md`, fatia 7).
 
 /// Cliente, valor, identificador e prazo do Pix esperando conferência.
-class PagamentoNoPainel extends StatelessWidget {
+/// O prazo se refaz a cada minuto, mesmo sem a lista mudar.
+class PagamentoNoPainel extends StatefulWidget {
   const PagamentoNoPainel({
     super.key,
     required this.pagamento,
     required this.cliente,
-    required this.agora,
+    this.agora = DateTime.now,
   });
 
   final PagamentoDoPedido pagamento;
   final String cliente;
-  final DateTime agora;
+  final DateTime Function() agora;
+
+  @override
+  State<PagamentoNoPainel> createState() => _PagamentoNoPainelState();
+}
+
+class _PagamentoNoPainelState extends State<PagamentoNoPainel> {
+  Timer? _relogio;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pagamento.venceEm != null) {
+      _relogio = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => setState(() {}),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _relogio?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final p = pagamento;
-    final prazo = p.venceEm == null ? null : textoDoPrazo(p.venceEm!, agora);
+    final p = widget.pagamento;
+    final cliente = widget.cliente;
+    final prazo =
+        p.venceEm == null ? null : textoDoPrazo(p.venceEm!, widget.agora());
     final vencido = prazo == 'prazo vencido';
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -75,11 +104,12 @@ class ConfirmarPagamentoDialog extends StatefulWidget {
   }) async =>
       await showDialog<bool>(
         context: context,
-        builder: (_) => ConfirmarPagamentoDialog(
-          valor: valor,
-          identificador: identificador,
-          cliente: cliente,
-        ),
+        builder:
+            (_) => ConfirmarPagamentoDialog(
+              valor: valor,
+              identificador: identificador,
+              cliente: cliente,
+            ),
       ) ??
       false;
 
@@ -135,26 +165,27 @@ class _ConfirmarPagamentoDialogState extends State<ConfirmarPagamentoDialog> {
 Future<bool> confirmarCancelamento(BuildContext context, String numero) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Cancelar o pedido nº $numero?'),
-        content: const Text(
-          'O estoque de todos os itens volta para a unidade. '
-          'Isto não devolve dinheiro ao cliente.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Voltar'),
-          ),
-          TextButton(
-            key: const ValueKey('cancelar-pedido-ok'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text(
-              'Cancelar pedido',
-              style: TextStyle(color: Colors.red),
+      builder:
+          (context) => AlertDialog(
+            title: Text('Cancelar o pedido nº $numero?'),
+            content: const Text(
+              'O estoque de todos os itens volta para a unidade. '
+              'Isto não devolve dinheiro ao cliente.',
             ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Voltar'),
+              ),
+              TextButton(
+                key: const ValueKey('cancelar-pedido-ok'),
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text(
+                  'Cancelar pedido',
+                  style: TextStyle(color: Colors.red),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
     ) ??
     false;

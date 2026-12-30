@@ -4,6 +4,7 @@ import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/helpers/uber_link_helper.dart';
 import 'package:app_loja_digital/models/acoes_do_pedido.dart';
 import 'package:app_loja_digital/models/order.dart';
+import 'package:app_loja_digital/models/staff_member.dart' show Perm;
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:app_loja_digital/screens/admin_orders/pagamento_no_painel.dart';
 import 'package:app_loja_digital/screens/orders/components/order_timeline.dart';
@@ -89,18 +90,19 @@ class OrderTile extends StatelessWidget {
               aguardandoPagamento: order.status == Status.pendingPayment,
               cancelado: order.status == Status.canceled,
               agora: DateTime.now(),
-              verComoPagar: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => PagamentoPixScreen(orderId: order.orderId),
-                ),
-              ),
+              verComoPagar:
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder:
+                          (_) => PagamentoPixScreen(orderId: order.orderId),
+                    ),
+                  ),
             ),
           // L25: a equipe vê o Pix esperando conferência.
           if (showControls && order.esperaConfirmarPix)
             PagamentoNoPainel(
               pagamento: order.pagamento!,
               cliente: order.clienteNome,
-              agora: DateTime.now(),
             ),
           if (order.deliveryChange != null &&
               order.deliveryChange!.status != 'applied')
@@ -111,13 +113,14 @@ class OrderTile extends StatelessWidget {
             _ShippingInfo(order, isAdmin: showControls),
           for (final item in order.itemsData)
             ListTile(
-              leading: (item['image'] as String?)?.isNotEmpty == true
-                  ? SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: StoreImage(item['image'] as String),
-                    )
-                  : const Icon(Icons.image_not_supported),
+              leading:
+                  (item['image'] as String?)?.isNotEmpty == true
+                      ? SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: StoreImage(item['image'] as String),
+                      )
+                      : const Icon(Icons.image_not_supported),
               title: Text((item['name'] ?? '') as String),
               subtitle: Text(
                 'Tamanho: ${item['size'] ?? ''}\n'
@@ -197,10 +200,11 @@ class _ShippingInfo extends StatelessWidget {
             ),
           if (trackingUrl != null)
             TextButton(
-              onPressed: () => launchUrl(
-                Uri.parse(trackingUrl),
-                mode: LaunchMode.externalApplication,
-              ),
+              onPressed:
+                  () => launchUrl(
+                    Uri.parse(trackingUrl),
+                    mode: LaunchMode.externalApplication,
+                  ),
               child: const Text('Rastrear'),
             ),
         ],
@@ -212,9 +216,10 @@ class _ShippingInfo extends StatelessWidget {
   /// A origem vem da primeira unidade física cadastrada (`locations`).
   Future<void> _openUber(BuildContext context) async {
     final locations = await Tenant.col('locations').limit(1).get();
-    final pickupAddress = locations.docs.isNotEmpty
-        ? (locations.docs.first.data()['address'] as String? ?? '')
-        : '';
+    final pickupAddress =
+        locations.docs.isNotEmpty
+            ? (locations.docs.first.data()['address'] as String? ?? '')
+            : '';
 
     final addr = order.address;
     final dropoffAddress = [
@@ -285,6 +290,13 @@ class _AdminControlsState extends State<_AdminControls> {
   /// "Cancelar" pede confirmação e devolve o estoque numa transação (L25).
   Future<void> _cancelar() async {
     final order = widget.order;
+    final usuario = context.read<UserManager>();
+    if (!usuario.can(Perm.stock) && !usuario.can(Perm.productsEdit)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(textoCancelarPrecisaEstoque)),
+      );
+      return;
+    }
     final ok = await confirmarCancelamento(context, order.formattedId);
     if (!ok || !mounted) return;
     await _run(() => cancelarPedidoNoBanco(order.orderId));
@@ -318,9 +330,8 @@ class _AdminControlsState extends State<_AdminControls> {
           now,
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: now.add(const Duration(days: 90)),
-      helpText: order.shipping.isPickup
-          ? 'Data para retirada'
-          : 'Data da entrega',
+      helpText:
+          order.shipping.isPickup ? 'Data para retirada' : 'Data da entrega',
     );
     if (date != null) await _run(() => order.setScheduledDate(date));
   }
@@ -393,9 +404,10 @@ class _AdminControlsState extends State<_AdminControls> {
             child: const Text('Editar envio'),
           ),
         TextButton(
-          onPressed: order.previousStatus == null
-              ? null
-              : () => _run(order.backStatus),
+          onPressed:
+              order.previousStatus == null
+                  ? null
+                  : () => _run(order.backStatus),
           child: const Text('Recuar'),
         ),
         // No Pix esperando conferência, só "Confirmar pagamento" avança.
@@ -466,11 +478,15 @@ class _ProposeChangeDialogState extends State<_ProposeChangeDialog> {
             DropdownButtonFormField<String>(
               initialValue: _method,
               decoration: const InputDecoration(labelText: 'Nova forma'),
-              items: OrderShipping.methods.entries
-                  .map(
-                    (e) => DropdownMenuItem(value: e.key, child: Text(e.value)),
-                  )
-                  .toList(),
+              items:
+                  OrderShipping.methods.entries
+                      .map(
+                        (e) => DropdownMenuItem(
+                          value: e.key,
+                          child: Text(e.value),
+                        ),
+                      )
+                      .toList(),
               onChanged: (v) => setState(() => _method = v ?? _method),
             ),
             TextField(
@@ -495,10 +511,10 @@ class _ProposeChangeDialogState extends State<_ProposeChangeDialog> {
             Text(
               diff < 0
                   ? 'Se o cliente aceitar, a loja devolve '
-                        '${Br.money((-diff))}.'
+                      '${Br.money((-diff))}.'
                   : diff > 0
                   ? 'Se o cliente aceitar, ele paga mais '
-                        '${Br.money(diff)}.'
+                      '${Br.money(diff)}.'
                   : 'Mesmo valor.',
               style: TextStyle(
                 color: diff < 0 ? Colors.green.shade700 : Colors.orange,
@@ -513,10 +529,11 @@ class _ProposeChangeDialogState extends State<_ProposeChangeDialog> {
           child: const Text('Cancelar'),
         ),
         ElevatedButton(
-          onPressed: () => Navigator.pop(
-            context,
-            _Proposal(_method, _feeValue, _note.text.trim()),
-          ),
+          onPressed:
+              () => Navigator.pop(
+                context,
+                _Proposal(_method, _feeValue, _note.text.trim()),
+              ),
           child: const Text('Enviar ao cliente'),
         ),
       ],
@@ -550,28 +567,32 @@ class _DeliveryChangeBannerState extends State<_DeliveryChangeBanner> {
     final label = OrderShipping.methods[change.method] ?? change.method;
     final diff = change.difference;
     final who = widget.isAdmin ? 'O cliente recebe' : 'Você recebe';
-    final money = diff < 0
-        ? '$who de volta ${Br.money((-diff))}.'
-        : diff > 0
-        ? 'Diferença a pagar: ${Br.money(diff)}.'
-        : 'Sem diferença de valor.';
+    final money =
+        diff < 0
+            ? '$who de volta ${Br.money((-diff))}.'
+            : diff > 0
+            ? 'Diferença a pagar: ${Br.money(diff)}.'
+            : 'Sem diferença de valor.';
 
     final String statusText;
     switch (change.status) {
       case 'accepted':
-        statusText = widget.isAdmin
-            ? 'O cliente ACEITOU. Aplique a troca.'
-            : 'Você aceitou. A loja vai aplicar a troca.';
+        statusText =
+            widget.isAdmin
+                ? 'O cliente ACEITOU. Aplique a troca.'
+                : 'Você aceitou. A loja vai aplicar a troca.';
         break;
       case 'rejected':
-        statusText = widget.isAdmin
-            ? 'O cliente RECUSOU. Mantenha a entrega original ou cancele.'
-            : 'Você recusou a troca.';
+        statusText =
+            widget.isAdmin
+                ? 'O cliente RECUSOU. Mantenha a entrega original ou cancele.'
+                : 'Você recusou a troca.';
         break;
       default:
-        statusText = widget.isAdmin
-            ? 'Aguardando resposta do cliente.'
-            : 'A loja propôs uma mudança na entrega:';
+        statusText =
+            widget.isAdmin
+                ? 'Aguardando resposta do cliente.'
+                : 'A loja propôs uma mudança na entrega:';
     }
 
     return Container(
@@ -603,13 +624,15 @@ class _DeliveryChangeBannerState extends State<_DeliveryChangeBanner> {
               alignment: MainAxisAlignment.end,
               children: <Widget>[
                 TextButton(
-                  onPressed: () =>
-                      _do(() => order.respondDeliveryChange(accept: false)),
+                  onPressed:
+                      () =>
+                          _do(() => order.respondDeliveryChange(accept: false)),
                   child: const Text('Recusar'),
                 ),
                 ElevatedButton(
-                  onPressed: () =>
-                      _do(() => order.respondDeliveryChange(accept: true)),
+                  onPressed:
+                      () =>
+                          _do(() => order.respondDeliveryChange(accept: true)),
                   child: const Text('Aceitar'),
                 ),
               ],
@@ -639,17 +662,18 @@ class _AdjustmentBanner extends StatelessWidget {
     final adj = order.adjustment!;
     final value = Br.money(adj.amount.abs());
     final done = adj.status == 'done';
-    final text = adj.isRefund
-        ? (done
-              ? 'Devolução de $value feita.'
-              : isAdmin
-              ? 'Devolver $value ao cliente.'
-              : 'A loja vai devolver $value para você.')
-        : (done
-              ? 'Diferença de $value paga.'
-              : isAdmin
-              ? 'Cliente deve pagar a diferença de $value.'
-              : 'Diferença a pagar: $value.');
+    final text =
+        adj.isRefund
+            ? (done
+                ? 'Devolução de $value feita.'
+                : isAdmin
+                ? 'Devolver $value ao cliente.'
+                : 'A loja vai devolver $value para você.')
+            : (done
+                ? 'Diferença de $value paga.'
+                : isAdmin
+                ? 'Cliente deve pagar a diferença de $value.'
+                : 'Diferença a pagar: $value.');
 
     return ListTile(
       leading: Icon(
@@ -657,17 +681,20 @@ class _AdjustmentBanner extends StatelessWidget {
         color: done ? Colors.green : Colors.orange,
       ),
       title: Text(text),
-      subtitle: !done && adj.isRefund
-          ? const Text('A loja devolve a diferença por Pix.')
-          : null,
-      trailing: isAdmin && !done
-          ? TextButton(
-              onPressed: () => order.markAdjustmentDone(
-                adj.isRefund ? 'pix_manual' : 'charged',
-              ),
-              child: Text(adj.isRefund ? 'Devolvi' : 'Recebido'),
-            )
-          : null,
+      subtitle:
+          !done && adj.isRefund
+              ? const Text('A loja devolve a diferença por Pix.')
+              : null,
+      trailing:
+          isAdmin && !done
+              ? TextButton(
+                onPressed:
+                    () => order.markAdjustmentDone(
+                      adj.isRefund ? 'pix_manual' : 'charged',
+                    ),
+                child: Text(adj.isRefund ? 'Devolvi' : 'Recebido'),
+              )
+              : null,
     );
   }
 }
@@ -700,9 +727,8 @@ class _ShippingDialogState extends State<_ShippingDialog> {
   @override
   void initState() {
     super.initState();
-    _method = widget.initial.method.isEmpty
-        ? 'correios'
-        : widget.initial.method;
+    _method =
+        widget.initial.method.isEmpty ? 'correios' : widget.initial.method;
     _carrier = TextEditingController(text: widget.initial.carrier);
     _code = TextEditingController(text: widget.initial.trackingCode);
     _url = TextEditingController(text: widget.initial.trackingUrl);
@@ -727,11 +753,15 @@ class _ShippingDialogState extends State<_ShippingDialog> {
             DropdownButtonFormField<String>(
               initialValue: _method,
               decoration: const InputDecoration(labelText: 'Método'),
-              items: OrderShipping.methods.entries
-                  .map(
-                    (e) => DropdownMenuItem(value: e.key, child: Text(e.value)),
-                  )
-                  .toList(),
+              items:
+                  OrderShipping.methods.entries
+                      .map(
+                        (e) => DropdownMenuItem(
+                          value: e.key,
+                          child: Text(e.value),
+                        ),
+                      )
+                      .toList(),
               onChanged: (v) => setState(() => _method = v ?? 'correios'),
             ),
             TextField(
@@ -766,28 +796,30 @@ class _ShippingDialogState extends State<_ShippingDialog> {
         ),
         TextButton(
           // Despacha sem código (permite informar depois em "Editar envio").
-          onPressed: () => Navigator.of(context).pop(
-            OrderShipping(
-              method: _method,
-              scheduledDate: widget.initial.scheduledDate,
-              zoneId: widget.initial.zoneId,
-            ),
-          ),
+          onPressed:
+              () => Navigator.of(context).pop(
+                OrderShipping(
+                  method: _method,
+                  scheduledDate: widget.initial.scheduledDate,
+                  zoneId: widget.initial.zoneId,
+                ),
+              ),
           child: const Text('Pular'),
         ),
         ElevatedButton(
           // Preserva a data/zona que o cliente escolheu no checkout.
-          onPressed: () => Navigator.of(context).pop(
-            OrderShipping(
-              method: _method,
-              carrier: _carrier.text.trim(),
-              trackingCode: _code.text.trim(),
-              trackingUrl: _url.text.trim(),
-              shippedAt: widget.initial.shippedAt,
-              scheduledDate: widget.initial.scheduledDate,
-              zoneId: widget.initial.zoneId,
-            ),
-          ),
+          onPressed:
+              () => Navigator.of(context).pop(
+                OrderShipping(
+                  method: _method,
+                  carrier: _carrier.text.trim(),
+                  trackingCode: _code.text.trim(),
+                  trackingUrl: _url.text.trim(),
+                  shippedAt: widget.initial.shippedAt,
+                  scheduledDate: widget.initial.scheduledDate,
+                  zoneId: widget.initial.zoneId,
+                ),
+              ),
           child: const Text('Salvar'),
         ),
       ],

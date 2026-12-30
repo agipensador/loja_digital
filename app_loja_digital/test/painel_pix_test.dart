@@ -191,7 +191,7 @@ void main() {
             body: PagamentoNoPainel(
               pagamento: _pix(avisou: avisou),
               cliente: 'Ana Souza',
-              agora: _agora,
+              agora: () => _agora,
             ),
           ),
         ),
@@ -210,6 +210,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('o prazo se refaz a cada minuto, sem a lista mudar', (
+      tester,
+    ) async {
+      alto(tester);
+      var agora = DateTime(2026, 12, 29, 12, 58);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PagamentoNoPainel(
+              pagamento: _pix(),
+              cliente: '',
+              agora: () => agora,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('vence em 2 min'), findsOneWidget);
+      agora = DateTime(2026, 12, 29, 13, 1);
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('prazo vencido'), findsOneWidget);
+    });
+
     testWidgets('cartão vencido diz "prazo vencido"', (tester) async {
       alto(tester);
       await tester.pumpWidget(
@@ -218,7 +240,7 @@ void main() {
             body: PagamentoNoPainel(
               pagamento: _pix(venceEm: DateTime(2026, 12, 29, 9)),
               cliente: '',
-              agora: _agora,
+              agora: () => _agora,
             ),
           ),
         ),
@@ -235,12 +257,13 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () async => resultado = await mostrar(context),
-                child: const Text('abrir'),
-              ),
-            ),
+            builder:
+                (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () async => resultado = await mostrar(context),
+                    child: const Text('abrir'),
+                  ),
+                ),
           ),
         ),
       );
@@ -257,18 +280,20 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () async =>
-                    resultado = await ConfirmarPagamentoDialog.show(
-                      context,
-                      valor: 25,
-                      identificador: 'AAL41',
-                      cliente: 'Ana',
-                    ),
-                child: const Text('abrir'),
-              ),
-            ),
+            builder:
+                (context) => Scaffold(
+                  body: TextButton(
+                    onPressed:
+                        () async =>
+                            resultado = await ConfirmarPagamentoDialog.show(
+                              context,
+                              valor: 25,
+                              identificador: 'AAL41',
+                              cliente: 'Ana',
+                            ),
+                    child: const Text('abrir'),
+                  ),
+                ),
           ),
         ),
       );
@@ -294,18 +319,20 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () async =>
-                    resultado = await ConfirmarPagamentoDialog.show(
-                      context,
-                      valor: 25,
-                      identificador: '',
-                      cliente: '',
-                    ),
-                child: const Text('abrir'),
-              ),
-            ),
+            builder:
+                (context) => Scaffold(
+                  body: TextButton(
+                    onPressed:
+                        () async =>
+                            resultado = await ConfirmarPagamentoDialog.show(
+                              context,
+                              valor: 25,
+                              identificador: '',
+                              cliente: '',
+                            ),
+                    child: const Text('abrir'),
+                  ),
+                ),
           ),
         ),
       );

@@ -20,6 +20,11 @@ const String textoJaCancelado = 'Este pedido já foi cancelado.';
 const String textoNaoAguardaPagamento =
     'Este pedido não está aguardando pagamento.';
 
+/// Cancelar devolve o estoque, e a regra de `products` só deixa quem tem
+/// estoque (ou editar produto) gravar nele.
+const String textoCancelarPrecisaEstoque =
+    'Para cancelar, é preciso a permissão de estoque. Peça ao dono da loja.';
+
 /// Ordem no painel: aguardando pagamento primeiro (quem avisou "Já paguei"
 /// no topo), depois o resto; dentro de cada grupo, o mais novo primeiro.
 int grupoNoPainel(Status status, {required bool clienteAvisou}) {
