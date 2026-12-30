@@ -32,8 +32,15 @@
 - **Soma do mês** (relatórios) não conta o status 4.
 - Erro numa ação do painel mostra a frase e não deixa o cartão girando.
 - **Atenção:** devolver estoque exige, como antes, a permissão de estoque
-  (regra de `products`); funcionário só com "pedidos" não consegue cancelar
-  (agora nada muda, em vez de cancelar sem devolver).
+  ou de editar produto (regra de `products`). Funcionário só com "pedidos"
+  vê "Para cancelar, é preciso a permissão de estoque. Peça ao dono da
+  loja." e nada muda (antes cancelava sem devolver o estoque). Os perfis de
+  fábrica (funcionário e gerente) já têm estoque.
+- **Regra nova** (`firestore.rules`, `confirmacaoHonesta`): quem confirma o
+  Pix grava o próprio uid e a hora do servidor; depois de confirmado,
+  `confirmadoPor` e `confirmadoEm` não mudam. Testes de regra 139/139.
+- O prazo no cartão se refaz a cada minuto com o painel aberto.
+- **Antes do site novo:** publicar a regra nova junto com a da L28.
 - Testes: `test/painel_pix_test.dart`.
 
 ### Rodada 2026-12-29 — "Meus pedidos" mostra o pagamento e "Já paguei" (tarefa L28, Opus)
