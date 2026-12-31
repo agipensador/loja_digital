@@ -25,10 +25,7 @@ class AdminOrdersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       drawer: const CustomDrawer(),
-      appBar: AppBar(
-        title: const Text('Pedidos'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Pedidos'), centerTitle: true),
       body: Consumer<OrdersManager>(
         builder: (_, ordersManager, __) {
           final orders = ordersManager.filteredOrders;
@@ -43,28 +40,38 @@ class AdminOrdersScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const Text('Filtrar por status',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black54)),
+                    const Text(
+                      'Filtrar por status',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black54,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: Status.values.map((status) {
-                        final bool selected =
-                            ordersManager.statusFilter.contains(status);
-                        final Color color = _colorFor(context, status);
-                        return _FilterChipBox(
-                          label: Order.getStatusText(status),
-                          selected: selected,
-                          color: color,
-                          onTap: () => ordersManager.setStatusFilter(
-                            status: status,
-                            enabled: !selected,
-                          ),
-                        );
-                      }).toList(),
+                      // L25: "Aguardando pagamento" é o primeiro filtro.
+                      children:
+                          <Status>[
+                            Status.pendingPayment,
+                            ...Status.values.where(
+                              (s) => s != Status.pendingPayment,
+                            ),
+                          ].map((status) {
+                            final bool selected = ordersManager.statusFilter
+                                .contains(status);
+                            final Color color = _colorFor(context, status);
+                            return _FilterChipBox(
+                              label: Order.getStatusText(status),
+                              selected: selected,
+                              color: color,
+                              onTap: () => ordersManager.setStatusFilter(
+                                status: status,
+                                enabled: !selected,
+                              ),
+                            );
+                          }).toList(),
                     ),
                     const SizedBox(height: 4),
                   ],
@@ -73,12 +80,24 @@ class AdminOrdersScreen extends StatelessWidget {
               Expanded(
                 child: orders.isEmpty
                     ? const MessageText(
-                        'Nenhum pedido nos filtros selecionados.')
+                        'Nenhum pedido nos filtros selecionados.',
+                      )
                     : ListView.builder(
                         padding: const EdgeInsets.all(4),
                         itemCount: orders.length,
-                        itemBuilder: (_, index) =>
-                            OrderTile(orders[index], showControls: true),
+                        // A lista muda de ordem ao vivo: o cartão (e o
+                        // diálogo aberto nele) segue o pedido, não a posição.
+                        findChildIndexCallback: (key) {
+                          final i = orders.indexWhere(
+                            (o) => ValueKey(o.orderId) == key,
+                          );
+                          return i < 0 ? null : i;
+                        },
+                        itemBuilder: (_, index) => OrderTile(
+                          orders[index],
+                          key: ValueKey(orders[index].orderId),
+                          showControls: true,
+                        ),
                       ),
               ),
             ],
