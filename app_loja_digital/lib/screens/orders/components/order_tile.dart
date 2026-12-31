@@ -10,16 +10,28 @@ import 'package:app_loja_digital/screens/admin_orders/pagamento_no_painel.dart';
 import 'package:app_loja_digital/screens/orders/components/order_timeline.dart';
 import 'package:app_loja_digital/screens/pagamento_pix/pagamento_no_pedido.dart';
 import 'package:app_loja_digital/screens/pagamento_pix/pagamento_pix_screen.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class OrderTile extends StatelessWidget {
-  const OrderTile(this.order, {super.key, this.showControls = false});
+  const OrderTile(
+    this.order, {
+    super.key,
+    this.showControls = false,
+    this.acoes = const AcoesDoPedido(),
+    this.aoMudar,
+  });
 
   final Order order;
   final bool showControls;
+  final AcoesDoPedido acoes;
+
+  /// A equipe mexeu no pedido (ou ele já não estava como o cartão mostrava).
+  /// Para a tela que não escuta o banco carregar de novo.
+  final VoidCallback? aoMudar;
 
   Color _statusColor(BuildContext context) {
     switch (order.status) {
@@ -47,33 +59,39 @@ class OrderTile extends StatelessWidget {
         title: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  order.formattedId,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: primaryColor,
-                  ),
-                ),
-                Text(Br.money(order.price)),
-                if (needsAnswer)
-                  const Text(
-                    'Responda à proposta da loja',
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    order.formattedId,
                     style: TextStyle(
-                      color: Colors.orange,
-                      fontSize: 12,
                       fontWeight: FontWeight.bold,
+                      color: primaryColor,
                     ),
                   ),
-              ],
+                  Text(Br.money(order.price)),
+                  if (needsAnswer)
+                    const Text(
+                      'Responda à proposta da loja',
+                      style: TextStyle(
+                        color: Colors.orange,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                ],
+              ),
             ),
-            Text(
-              order.statusText,
-              style: TextStyle(
-                color: _statusColor(context),
-                fontWeight: FontWeight.w500,
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                order.statusText,
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  color: _statusColor(context),
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ],
@@ -130,7 +148,7 @@ class OrderTile extends StatelessWidget {
               isThreeLine: true,
             ),
           if (showControls && order.status != Status.canceled)
-            _AdminControls(order),
+            _AdminControls(order, acoes: acoes, aoMudar: aoMudar),
         ],
       ),
     );
@@ -239,8 +257,10 @@ class _ShippingInfo extends StatelessWidget {
 }
 
 class _AdminControls extends StatefulWidget {
-  const _AdminControls(this.order);
+  const _AdminControls(this.order, {required this.acoes, this.aoMudar});
   final Order order;
+  final AcoesDoPedido acoes;
+  final VoidCallback? aoMudar;
 
   @override
   State<_AdminControls> createState() => _AdminControlsState();
@@ -249,14 +269,21 @@ class _AdminControls extends StatefulWidget {
 class _AdminControlsState extends State<_AdminControls> {
   bool _busy = false;
 
-  Future<void> _run(Future<void> Function() action) async {
-    setState(() => _busy = true);
+  /// [avisos] vem de antes do diálogo: se o cartão sair da lista com o
+  /// diálogo aberto, a ação confirmada é gravada e o erro ainda aparece.
+  Future<void> _run(
+    Future<void> Function() action,
+    ScaffoldMessengerState avisos,
+  ) async {
+    final aoMudar = mounted ? widget.aoMudar : null;
+    if (mounted) setState(() => _busy = true);
     try {
       await action();
+      aoMudar?.call();
     } catch (e) {
       // L25: erro não deixa o cartão girando; diz o que houve.
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      if (avisos.mounted) {
+        avisos.showSnackBar(
           SnackBar(
             content: Text(
               e is PedidoJaMudou
@@ -266,6 +293,7 @@ class _AdminControlsState extends State<_AdminControls> {
           ),
         );
       }
+      if (e is PedidoJaMudou) aoMudar?.call();
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -273,6 +301,8 @@ class _AdminControlsState extends State<_AdminControls> {
   /// "Confirmar pagamento" (L25): confere no banco e grava numa transação.
   Future<void> _confirmarPagamento() async {
     final order = widget.order;
+    final acoes = widget.acoes;
+    final avisos = ScaffoldMessenger.of(context);
     final p = order.pagamento;
     if (p == null) return;
     final uid = context.read<UserManager>().user?.id;
@@ -283,44 +313,68 @@ class _AdminControlsState extends State<_AdminControls> {
       identificador: p.identificador,
       cliente: order.clienteNome,
     );
-    if (!ok || !mounted) return;
-    await _run(() => confirmarPagamentoNoBanco(order.orderId, uid));
+    if (!ok) return;
+    await _run(() => acoes.confirmarPagamento(order.orderId, uid), avisos);
   }
 
   /// "Cancelar" pede confirmação e devolve o estoque numa transação (L25).
   Future<void> _cancelar() async {
     final order = widget.order;
+    final acoes = widget.acoes;
+    final avisos = ScaffoldMessenger.of(context);
     final usuario = context.read<UserManager>();
     if (!usuario.can(Perm.stock) && !usuario.can(Perm.productsEdit)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      avisos.showSnackBar(
         const SnackBar(content: Text(textoCancelarPrecisaEstoque)),
       );
       return;
     }
     final ok = await confirmarCancelamento(context, order.formattedId);
-    if (!ok || !mounted) return;
-    await _run(() => cancelarPedidoNoBanco(order.orderId));
+    if (!ok) return;
+    await _run(() => acoes.cancelar(order.orderId), avisos);
   }
 
   /// Ao despachar (Em separação -> Em transporte), pergunta o método e o
   /// código de envio (Correios, motoboy...). Pode pular e informar depois.
   Future<void> _advance() async {
     final order = widget.order;
-    if (order.nextStatus == Status.transporting) {
-      final shipping = await _ShippingDialog.show(context, order.shipping);
-      if (shipping == null) return; // cancelou o despacho
-      await _run(() async {
-        if (shipping.hasInfo) await order.setShipping(shipping);
-        await order.advanceStatus();
-      });
-    } else {
-      await _run(order.advanceStatus);
+    final acoes = widget.acoes;
+    final avisos = ScaffoldMessenger.of(context);
+    final de = order.status;
+    final para = order.nextStatus;
+    if (para == null) return;
+    OrderShipping? envio;
+    if (para == Status.transporting) {
+      envio = await _ShippingDialog.show(context, order.shipping);
+      if (envio == null) return; // cancelou o despacho
+      if (envio.hasInfo) {
+        envio.shippedAt ??= Timestamp.now();
+      } else {
+        envio = null;
+      }
     }
+    await _run(
+      () =>
+          acoes.mudarStatus(order.orderId, de: de, para: para, envio: envio),
+      avisos,
+    );
+  }
+
+  Future<void> _recuar() async {
+    final order = widget.order;
+    final acoes = widget.acoes;
+    final para = order.previousStatus;
+    if (para == null) return;
+    await _run(
+      () => acoes.mudarStatus(order.orderId, de: order.status, para: para),
+      ScaffoldMessenger.of(context),
+    );
   }
 
   /// A loja define a data FINAL de entrega/retirada.
   Future<void> _pickDate() async {
     final order = widget.order;
+    final avisos = ScaffoldMessenger.of(context);
     final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
@@ -333,18 +387,23 @@ class _AdminControlsState extends State<_AdminControls> {
       helpText:
           order.shipping.isPickup ? 'Data para retirada' : 'Data da entrega',
     );
-    if (date != null) await _run(() => order.setScheduledDate(date));
+    if (date != null) {
+      await _run(() => order.setScheduledDate(date), avisos);
+    }
   }
 
   Future<void> _proposeChange() async {
-    final proposal = await _ProposeChangeDialog.show(context, widget.order);
+    final order = widget.order;
+    final avisos = ScaffoldMessenger.of(context);
+    final proposal = await _ProposeChangeDialog.show(context, order);
     if (proposal == null) return;
     await _run(
-      () => widget.order.proposeDeliveryChange(
+      () => order.proposeDeliveryChange(
         method: proposal.method,
         fee: proposal.fee,
         note: proposal.note,
       ),
+      avisos,
     );
   }
 
@@ -393,21 +452,19 @@ class _AdminControlsState extends State<_AdminControls> {
         if (order.status == Status.transporting)
           TextButton(
             onPressed: () async {
+              final avisos = ScaffoldMessenger.of(context);
               final shipping = await _ShippingDialog.show(
                 context,
                 order.shipping,
               );
               if (shipping != null) {
-                await _run(() => order.setShipping(shipping));
+                await _run(() => order.setShipping(shipping), avisos);
               }
             },
             child: const Text('Editar envio'),
           ),
         TextButton(
-          onPressed:
-              order.previousStatus == null
-                  ? null
-                  : () => _run(order.backStatus),
+          onPressed: order.previousStatus == null ? null : _recuar,
           child: const Text('Recuar'),
         ),
         // No Pix esperando conferência, só "Confirmar pagamento" avança.
@@ -476,6 +533,7 @@ class _ProposeChangeDialogState extends State<_ProposeChangeDialog> {
               ' · ${Br.money(widget.order.deliveryPrice)}',
             ),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _method,
               decoration: const InputDecoration(labelText: 'Nova forma'),
               items:
@@ -751,6 +809,7 @@ class _ShippingDialogState extends State<_ShippingDialog> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _method,
               decoration: const InputDecoration(labelText: 'Método'),
               items:

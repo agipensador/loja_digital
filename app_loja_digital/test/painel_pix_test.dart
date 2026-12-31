@@ -3,9 +3,12 @@
 
 import 'package:app_loja_digital/helpers/br_format.dart';
 import 'package:app_loja_digital/models/acoes_do_pedido.dart';
+import 'package:app_loja_digital/models/clientes_da_loja.dart';
 import 'package:app_loja_digital/models/order.dart';
 import 'package:app_loja_digital/models/pagamento_do_pedido.dart';
 import 'package:app_loja_digital/screens/admin_orders/pagamento_no_painel.dart';
+import 'package:app_loja_digital/screens/clientes/cliente_pedidos_screen.dart';
+import 'package:app_loja_digital/screens/orders/components/order_tile.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +35,46 @@ Map<String, dynamic> _pedido({
   'status': status,
   'pagamento': <String, dynamic>{'situacao': situacao, 'valor': 25},
 };
+
+// ignore: subtype_of_sealed_class
+class _Doc implements DocumentSnapshot<Map<String, dynamic>> {
+  _Doc(this.id, this._data);
+  @override
+  final String id;
+  final Map<String, dynamic> _data;
+  @override
+  Map<String, dynamic> data() => _data;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Order _order(Status status, {String id = '41'}) => Order.fromDocument(
+  _Doc(id, <String, dynamic>{
+    'status': status.index,
+    'user': 'bia',
+    'price': 25,
+    'shipping': <String, dynamic>{'method': 'retirada'},
+  }),
+);
+
+/// O banco de mentira: guarda o status e recusa como a transação recusaria.
+class _Banco extends AcoesDoPedido {
+  _Banco(this.status);
+  Status status;
+  int gravacoes = 0;
+
+  @override
+  Future<void> mudarStatus(
+    String orderId, {
+    required Status de,
+    required Status para,
+    OrderShipping? envio,
+  }) async {
+    gravacaoDoStatus({'status': status.index}, de: de, para: para);
+    status = para;
+    gravacoes++;
+  }
+}
 
 void main() {
   group('ordem no painel', () {
@@ -103,6 +146,47 @@ void main() {
         () => gravacaoDaConfirmacao(null, 'f'),
         throwsA(isA<PedidoJaMudou>()),
       );
+    });
+  });
+
+  group('avançar e recuar', () {
+    test('só com o pedido como a tela mostrava; envio na mesma gravação', () {
+      final g = gravacaoDoStatus(
+        {'status': Status.preparing.index},
+        de: Status.preparing,
+        para: Status.transporting,
+        envio: OrderShipping(method: 'correios', trackingCode: 'BR1'),
+      );
+      expect(g['status'], Status.transporting.index);
+      expect((g['shipping'] as Map)['trackingCode'], 'BR1');
+      expect(
+        gravacaoDoStatus(
+          {'status': Status.delivered.index},
+          de: Status.delivered,
+          para: Status.transporting,
+        ).keys,
+        ['status'],
+      );
+    });
+
+    test('cancelado não volta; pedido mudado ou sumido recusa', () {
+      String frase(Map<String, dynamic>? pedido) {
+        try {
+          gravacaoDoStatus(
+            pedido,
+            de: Status.preparing,
+            para: Status.transporting,
+          );
+        } on PedidoJaMudou catch (e) {
+          return e.frase;
+        }
+        return 'gravou';
+      }
+
+      expect(frase({'status': Status.canceled.index}), textoJaCancelado);
+      expect(frase({'status': Status.delivered.index}), textoPedidoMudou);
+      expect(frase(null), 'Pedido não encontrado.');
+      expect(frase({'status': Status.preparing.index}), 'gravou');
     });
   });
 
@@ -341,6 +425,101 @@ void main() {
       await tester.tap(find.text('Voltar'));
       await tester.pumpAndSettle();
       expect(resultado, isFalse);
+    });
+
+    Future<void> pedidosDoCliente(
+      WidgetTester tester,
+      _Banco banco,
+      Future<List<Order>> Function() carregar,
+    ) async {
+      alto(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ClientePedidosScreen(
+            cliente: const ClienteDaLoja(uid: 'bia', nome: 'Bia'),
+            carregar: (_) => carregar(),
+            acoes: banco,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('pedidos do cliente: depois de avançar, o cartão atualiza', (
+      tester,
+    ) async {
+      final banco = _Banco(Status.preparing);
+      await pedidosDoCliente(
+        tester,
+        banco,
+        () async => [_order(banco.status)],
+      );
+      expect(find.text('Em separação'), findsWidgets);
+      await tester.tap(find.text('Avançar'));
+      await tester.pumpAndSettle();
+      expect(banco.status, Status.readyForPickup);
+      expect(find.text('Pronto para retirada'), findsWidgets);
+      await tester.tap(find.text('Recuar'));
+      await tester.pumpAndSettle();
+      expect(banco.status, Status.preparing);
+      expect(banco.gravacoes, 2);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('cancelado em outra tela: avançar não revive e diz por quê', (
+      tester,
+    ) async {
+      final banco = _Banco(Status.preparing);
+      await pedidosDoCliente(
+        tester,
+        banco,
+        () async => [_order(banco.status)],
+      );
+      banco.status = Status.canceled; // outro funcionário cancelou
+      await tester.tap(find.text('Avançar'));
+      await tester.pumpAndSettle();
+      expect(find.text(textoJaCancelado), findsOneWidget);
+      expect(banco.gravacoes, 0);
+      expect(find.text('Avançar'), findsNothing);
+      expect(find.text('Cancelado'), findsWidgets);
+    });
+
+    testWidgets('o cartão sai da lista com o diálogo aberto: grava assim '
+        'mesmo', (tester) async {
+      alto(tester);
+      final banco = _Banco(Status.preparing);
+      final pedido = Order.fromDocument(
+        _Doc('41', <String, dynamic>{
+          'status': Status.preparing.index,
+          'shipping': <String, dynamic>{'method': 'correios'},
+        }),
+      );
+      final lista = ValueNotifier<List<Order>>([pedido]);
+      addTearDown(lista.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<List<Order>>(
+              valueListenable: lista,
+              builder:
+                  (_, pedidos, _) => ListView(
+                    children: [
+                      for (final p in pedidos)
+                        OrderTile(p, showControls: true, acoes: banco),
+                    ],
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Avançar'));
+      await tester.pumpAndSettle();
+      lista.value = const [];
+      await tester.pump();
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+      expect(banco.status, Status.transporting);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('cancelar pede confirmação', (tester) async {

@@ -17,6 +17,8 @@ class PedidoJaMudou implements Exception {
 
 const String textoJaConfirmado = 'Este pagamento já foi confirmado.';
 const String textoJaCancelado = 'Este pedido já foi cancelado.';
+const String textoPedidoMudou =
+    'Este pedido já mudou em outra tela. Confira e tente de novo.';
 const String textoNaoAguardaPagamento =
     'Este pedido não está aguardando pagamento.';
 
@@ -72,6 +74,27 @@ Map<String, Object> gravacaoDaConfirmacao(
     'pagamento.situacao': 'confirmado',
     'pagamento.confirmadoPor': uid,
     'pagamento.confirmadoEm': FieldValue.serverTimestamp(),
+  };
+}
+
+/// O que gravar ao avançar ou recuar. Só vale se o pedido ainda está em
+/// [de]: um cancelado não volta à vida por uma tela antiga (cancelar de novo
+/// devolveria o estoque duas vezes). O envio vai na mesma gravação.
+Map<String, Object> gravacaoDoStatus(
+  Map<String, dynamic>? pedido, {
+  required Status de,
+  required Status para,
+  OrderShipping? envio,
+}) {
+  if (pedido == null) throw const PedidoJaMudou('Pedido não encontrado.');
+  final status = pedido['status'];
+  if (status == Status.canceled.index) {
+    throw const PedidoJaMudou(textoJaCancelado);
+  }
+  if (status != de.index) throw const PedidoJaMudou(textoPedidoMudou);
+  return <String, Object>{
+    'status': para.index,
+    if (envio != null) 'shipping': envio.toMap(),
   };
 }
 
@@ -133,49 +156,90 @@ List<Map<String, dynamic>> sizesComDevolucao(
   return sizes;
 }
 
-/// Confirma o Pix: status 1, situação "confirmado", quem e quando.
-Future<void> confirmarPagamentoNoBanco(String orderId, String uid) {
-  final ref = Tenant.col('orders').doc(orderId);
-  return FirebaseFirestore.instance.runTransaction((tx) async {
-    final snap = await tx.get(ref);
-    tx.update(ref, gravacaoDaConfirmacao(snap.data(), uid));
-  });
-}
+/// As gravações do painel num pedido, cada uma numa transação só. Classe
+/// para o teste de tela poder trocar o banco.
+class AcoesDoPedido {
+  const AcoesDoPedido();
 
-/// Cancela e devolve o estoque de todos os itens, numa transação só.
-/// Produto apagado depois do pedido é pulado.
-Future<void> cancelarPedidoNoBanco(String orderId) {
-  final ref = Tenant.col('orders').doc(orderId);
-  return FirebaseFirestore.instance.runTransaction((tx) async {
-    final snap = await tx.get(ref);
-    final pedido = snap.data();
-    if (pedido == null) throw const PedidoJaMudou('Pedido não encontrado.');
-    if (pedido['status'] == Status.canceled.index) {
-      throw const PedidoJaMudou(textoJaCancelado);
-    }
-    final itens = List<Map<String, dynamic>>.from(
-      (pedido['items'] as List<dynamic>? ?? const []).map(
-        (e) => Map<String, dynamic>.from(e as Map),
-      ),
-    );
-    final porProduto = itensPorProduto(itens);
-    // Transação: todas as leituras antes de qualquer gravação.
-    final produtos = <String, DocumentSnapshot<Map<String, dynamic>>>{};
-    for (final pid in porProduto.keys) {
-      produtos[pid] = await tx.get(Tenant.col('products').doc(pid));
-    }
-    for (final entrada in porProduto.entries) {
-      final produto = produtos[entrada.key]!;
-      final dados = produto.data();
-      if (!produto.exists || dados == null) continue;
-      tx.update(produto.reference, {
-        'sizes': sizesComDevolucao(dados, entrada.value),
-        'updatedAt': FieldValue.serverTimestamp(),
-        'mudanca': novaMudanca(MotivoDeEstoque.cancelamento),
-      });
-    }
-    tx.update(ref, {'status': Status.canceled.index});
-  });
+  /// Confirma o Pix: status 1, situação "confirmado", quem e quando.
+  Future<void> confirmarPagamento(String orderId, String uid) {
+    final ref = Tenant.col('orders').doc(orderId);
+    return _transacao((tx) async {
+      final snap = await tx.get(ref);
+      tx.update(ref, gravacaoDaConfirmacao(snap.data(), uid));
+    });
+  }
+
+  /// Avança ou recua o status, se o pedido ainda está como a tela mostrava.
+  Future<void> mudarStatus(
+    String orderId, {
+    required Status de,
+    required Status para,
+    OrderShipping? envio,
+  }) {
+    final ref = Tenant.col('orders').doc(orderId);
+    return _transacao((tx) async {
+      final snap = await tx.get(ref);
+      tx.update(
+        ref,
+        gravacaoDoStatus(snap.data(), de: de, para: para, envio: envio),
+      );
+    });
+  }
+
+  /// Cancela e devolve o estoque de todos os itens. Produto apagado depois
+  /// do pedido é pulado.
+  Future<void> cancelar(String orderId) {
+    final ref = Tenant.col('orders').doc(orderId);
+    return _transacao((tx) async {
+      final snap = await tx.get(ref);
+      final pedido = snap.data();
+      if (pedido == null) throw const PedidoJaMudou('Pedido não encontrado.');
+      if (pedido['status'] == Status.canceled.index) {
+        throw const PedidoJaMudou(textoJaCancelado);
+      }
+      final itens = List<Map<String, dynamic>>.from(
+        (pedido['items'] as List<dynamic>? ?? const []).map(
+          (e) => Map<String, dynamic>.from(e as Map),
+        ),
+      );
+      final porProduto = itensPorProduto(itens);
+      // Transação: todas as leituras antes de qualquer gravação.
+      final produtos = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      for (final pid in porProduto.keys) {
+        produtos[pid] = await tx.get(Tenant.col('products').doc(pid));
+      }
+      for (final entrada in porProduto.entries) {
+        final produto = produtos[entrada.key]!;
+        final dados = produto.data();
+        if (!produto.exists || dados == null) continue;
+        tx.update(produto.reference, {
+          'sizes': sizesComDevolucao(dados, entrada.value),
+          'updatedAt': FieldValue.serverTimestamp(),
+          'mudanca': novaMudanca(MotivoDeEstoque.cancelamento),
+        });
+      }
+      tx.update(ref, {'status': Status.canceled.index});
+    });
+  }
+
+  /// A recusa sai da transação como valor e só depois vira exceção: na web,
+  /// erro lançado lá dentro chega embrulhado e a frase se perderia (igual ao
+  /// `EstoqueFirestore`).
+  static Future<void> _transacao(
+    Future<void> Function(Transaction tx) passo,
+  ) async {
+    final recusa = await FirebaseFirestore.instance
+        .runTransaction<PedidoJaMudou?>((tx) async {
+          try {
+            await passo(tx);
+            return null;
+          } on PedidoJaMudou catch (e) {
+            return e;
+          }
+        });
+    if (recusa != null) throw recusa;
+  }
 }
 
 /// "vence em 3 h", "vence em 40 min" ou "prazo vencido".

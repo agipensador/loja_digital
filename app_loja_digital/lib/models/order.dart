@@ -373,21 +373,8 @@ class Order {
     }
   }
 
-  Future<void> advanceStatus() async {
-    final next = nextStatus;
-    if (next == null) return;
-    status = next;
-    await firestoreRef.update({'status': status.index});
-  }
-
-  Future<void> backStatus() async {
-    final prev = previousStatus;
-    if (prev == null) return;
-    status = prev;
-    await firestoreRef.update({'status': status.index});
-  }
-
-  // Cancelar e confirmar o Pix: `acoes_do_pedido.dart` (L25, transação só).
+  // Avançar, recuar, cancelar e confirmar o Pix: `acoes_do_pedido.dart`
+  // (L25, transação só).
 
   static String getStatusText(Status status) {
     switch (status) {

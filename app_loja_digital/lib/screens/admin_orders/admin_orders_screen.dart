@@ -85,8 +85,19 @@ class AdminOrdersScreen extends StatelessWidget {
                     : ListView.builder(
                         padding: const EdgeInsets.all(4),
                         itemCount: orders.length,
-                        itemBuilder: (_, index) =>
-                            OrderTile(orders[index], showControls: true),
+                        // A lista muda de ordem ao vivo: o cartão (e o
+                        // diálogo aberto nele) segue o pedido, não a posição.
+                        findChildIndexCallback: (key) {
+                          final i = orders.indexWhere(
+                            (o) => ValueKey(o.orderId) == key,
+                          );
+                          return i < 0 ? null : i;
+                        },
+                        itemBuilder: (_, index) => OrderTile(
+                          orders[index],
+                          key: ValueKey(orders[index].orderId),
+                          showControls: true,
+                        ),
                       ),
               ),
             ],

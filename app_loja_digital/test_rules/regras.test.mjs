@@ -1317,6 +1317,47 @@ describe('confirmar o Pix no painel (L25)', () => {
     }));
   });
 
+  test('a confirmação não é desfeita, apagada nem refeita', async () => {
+    const ref = (quem) => doc(db(quem), 'stores/lojaB/orders/pago');
+    await assertFails(updateDoc(ref('func1'), { 'pagamento.situacao': 'aguardando' }));
+    await assertFails(updateDoc(ref('func1'), {
+      status: 4, 'pagamento.situacao': 'aguardando',
+    }));
+    await assertFails(updateDoc(ref('func1'), { pagamento: deleteField() }));
+    await assertFails(updateDoc(ref('func1'), { pagamento: {} }));
+    await assertFails(updateDoc(ref('func1'), { 'pagamento.valor': 1 }));
+    await assertSucceeds(updateDoc(ref('func1'), { status: 0 }));
+  });
+
+  test('o Pix aguardando só anda confirmado; pode cancelar', async () => {
+    const ref = () => doc(db('func1'), 'stores/lojaB/orders/pix');
+    await assertFails(updateDoc(ref(), { status: 1 }));
+    await assertFails(updateDoc(ref(), { status: 3 }));
+    await assertFails(updateDoc(ref(), { status: 1, pagamento: deleteField() }));
+    await assertFails(confirmar('func1', { status: 4 }));
+    await assertFails(confirmar('func1', { 'pagamento.valor': 1 }));
+    await assertSucceeds(updateDoc(ref(), { 'shipping.scheduledDate': new Date() }));
+    await assertSucceeds(updateDoc(ref(), { status: 0 }));
+  });
+
+  test('pedido cancelado não volta', async () => {
+    await pôr('stores/lojaB/orders/fim', pedido({ status: 0 }));
+    const ref = doc(db('donaB'), 'stores/lojaB/orders/fim');
+    await assertFails(updateDoc(ref, { status: 1 }));
+    await assertFails(updateDoc(ref, { status: 4 }));
+    await pôr('stores/lojaB/orders/fimAntigo', { user: 'bia', locationId: 'principal', status: 0 });
+    await assertFails(
+      updateDoc(doc(db('func1'), 'stores/lojaB/orders/fimAntigo'), { status: 2 }),
+    );
+  });
+
+  test('pedido 4 antigo, sem pagamento, segue com "Avançar"', async () => {
+    await pôr('stores/lojaB/orders/velho', { user: 'bia', locationId: 'principal', status: 4 });
+    await assertSucceeds(
+      updateDoc(doc(db('func1'), 'stores/lojaB/orders/velho'), { status: 1 }),
+    );
+  });
+
   test('pedido sem Pix: a equipe segue mexendo como antes', async () => {
     await assertSucceeds(
       updateDoc(doc(db('func1'), 'stores/lojaB/orders/o1'), { status: 1 }),

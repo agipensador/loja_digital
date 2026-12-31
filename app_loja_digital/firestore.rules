@@ -356,19 +356,27 @@ service cloud.firestore {
       }
 
       // ---- Pedidos (1 por unidade) ----
-      // L25: a confirmação do Pix é a prova do pagamento. Quem confirma
-      // grava o próprio uid e a hora do servidor; depois, quem e quando
-      // não mudam mais.
-      function confirmacaoHonesta() {
+      // L25: a confirmação do Pix é a prova do pagamento. No pagamento a
+      // equipe só faz uma coisa: confirmar, saindo de "aguardando" (status 4
+      // para 1), em seu nome e com a hora do servidor. Fora isso o mapa não
+      // muda nem some, e o Pix aguardando só sai do 4 confirmado ou
+      // cancelado. Pedido cancelado não volta: o estoque já foi devolvido.
+      function pagamentoHonesto() {
         let antes = resource.data.get('pagamento', {});
         let depois = request.resource.data.get('pagamento', {});
-        return depois.get('situacao', '') != 'confirmado' ||
-          (antes.get('situacao', '') == 'confirmado' &&
-           depois.get('confirmadoPor', null) == antes.get('confirmadoPor', null) &&
-           depois.get('confirmadoEm', null) == antes.get('confirmadoEm', null)) ||
-          (antes.get('situacao', '') != 'confirmado' &&
-           depois.get('confirmadoPor', null) == request.auth.uid &&
-           depois.get('confirmadoEm', null) == request.time);
+        let sAntes = resource.data.get('status', -1);
+        let sDepois = request.resource.data.get('status', -1);
+        return (sAntes != 0 || sDepois == 0) &&
+          ((depois == antes &&
+            (antes.get('situacao', '') != 'aguardando' || sAntes != 4 ||
+             sDepois in [0, 4])) ||
+           (antes.get('situacao', '') == 'aguardando' &&
+            sAntes == 4 && sDepois == 1 &&
+            depois.diff(antes).affectedKeys()
+              .hasOnly(['situacao', 'confirmadoPor', 'confirmadoEm']) &&
+            depois.get('situacao', '') == 'confirmado' &&
+            depois.get('confirmadoPor', null) == request.auth.uid &&
+            depois.get('confirmadoEm', null) == request.time));
       }
 
       match /orders/{orderId} {
@@ -381,7 +389,7 @@ service cloud.firestore {
         allow create: if false;
         allow update: if (hasPerm(storeId, 'orders') &&
             worksAt(storeId, resource.data.get('locationId', 'principal')) &&
-            confirmacaoHonesta()) ||
+            pagamentoHonesto()) ||
           // Cliente só responde à proposta de troca de entrega da loja.
           (signedIn() && resource.data.user == request.auth.uid &&
            changed().hasOnly(['deliveryChange']) &&

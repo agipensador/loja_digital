@@ -36,12 +36,22 @@
   vê "Para cancelar, é preciso a permissão de estoque. Peça ao dono da
   loja." e nada muda (antes cancelava sem devolver o estoque). Os perfis de
   fábrica (funcionário e gerente) já têm estoque.
-- **Regra nova** (`firestore.rules`, `confirmacaoHonesta`): quem confirma o
-  Pix grava o próprio uid e a hora do servidor; depois de confirmado,
-  `confirmadoPor` e `confirmadoEm` não mudam. Testes de regra 139/139.
+- **Regra nova** (`firestore.rules`, `pagamentoHonesto`): no `pagamento` a
+  equipe só confirma, saindo de "aguardando" (4 para 1), com o próprio uid e a
+  hora do servidor; o mapa não é apagado, desfeito nem refeito. Pix
+  aguardando só sai do 4 confirmado ou cancelado. Cancelado não volta.
+- **Segunda revisão (31/12):** "Avançar" e "Recuar" também viraram transação
+  (`AcoesDoPedido.mudarStatus`): se o pedido mudou em outra tela, avisam e não
+  gravam; antes um cancelado podia voltar e devolver o estoque duas vezes. Sem
+  internet, avançar agora avisa em vez de guardar para depois. A frase da
+  recusa sai certa também na web. "Pedidos do cliente" recarrega depois de
+  cada ação. O cartão segue o pedido quando a lista muda de ordem.
 - O prazo no cartão se refaz a cada minuto com o painel aberto.
 - **Antes do site novo:** publicar a regra nova junto com a da L28.
-- Testes: `test/painel_pix_test.dart`.
+- O cabeçalho do cartão e as listas de envio cabem em 360 px.
+- Portão (31/12): app 539/539, regras 143/143, analyze sem aviso novo.
+- Testes: `test/painel_pix_test.dart`. Falta ver na web: duas abas confirmando
+  o mesmo Pix.
 
 ### Rodada 2026-12-29 — "Meus pedidos" mostra o pagamento e "Já paguei" (tarefa L28, Opus)
 
