@@ -175,6 +175,8 @@ class _StoresTab extends StatelessWidget {
     final sub = s.subscription;
     final pendingOwner = s.masters.isEmpty;
     return DataRow(
+      // A linha segue a loja, não a posição (a coluna Pix escuta uma loja).
+      key: ValueKey(s.id),
       cells: [
         DataCell(
           Text('${s.name}\n${s.id}${pendingOwner ? ' · aguardando dono' : ''}'),
@@ -191,7 +193,7 @@ class _StoresTab extends StatelessWidget {
           ),
         ),
         // L23: sem chave, aguardando, liberado ou suspenso.
-        DataCell(ColunaPix(storeId: s.id)),
+        DataCell(ColunaPix(key: ValueKey('pix-${s.id}'), storeId: s.id)),
         DataCell(Text(DateFormat('dd/MM/yyyy').format(sub.coveredUntil))),
         DataCell(
           FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(

@@ -31,10 +31,13 @@ class _ReceberPorPixScreenState extends State<ReceberPorPixScreen> {
       stream: _pix,
       builder: (context, snap) {
         if (snap.hasError) {
-          return const Center(
+          return Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(textoSoDonoVePix, textAlign: TextAlign.center),
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                fraseDoErroDeLeitura(snap.error),
+                textAlign: TextAlign.center,
+              ),
             ),
           );
         }
@@ -45,14 +48,15 @@ class _ReceberPorPixScreenState extends State<ReceberPorPixScreen> {
         // situação e o aviso de troca acompanham o documento.
         return ReceberPorPixView(
           atual: snap.data,
-          guardar: (dados) => widget.servico.guardar(
-            widget.storeId,
-            tipo: dados.tipo,
-            chave: dados.chave,
-            recebedor: dados.recebedor,
-            cidade: dados.cidade,
-            whatsapp: dados.whatsapp,
-          ),
+          guardar:
+              (dados) => widget.servico.guardar(
+                widget.storeId,
+                tipo: dados.tipo,
+                chave: dados.chave,
+                recebedor: dados.recebedor,
+                cidade: dados.cidade,
+                whatsapp: dados.whatsapp,
+              ),
         );
       },
     ),
@@ -101,21 +105,46 @@ class _ReceberPorPixViewState extends State<ReceberPorPixView> {
   bool _salvando = false;
   String? _erro;
 
+  /// Campos em que a pessoa mexeu: os outros acompanham o documento (um
+  /// sócio pode ter trocado a chave com esta tela aberta).
+  final _editados = <String>{};
+
+  void _editou(String campo) => setState(() => _editados.add(campo));
+
+  @override
+  void didUpdateWidget(ReceberPorPixView antigo) {
+    super.didUpdateWidget(antigo);
+    if (!identical(antigo.atual, widget.atual)) _acompanhar();
+  }
+
+  void _acompanhar() {
+    final a = widget.atual;
+    if (a == null) return;
+    void por(String campo, TextEditingController c, String valor) {
+      if (!_editados.contains(campo) && c.text != valor) c.text = valor;
+    }
+
+    // Tipo e chave são um par: mexeu em um, os dois ficam como estão.
+    if (!_editados.contains('tipo') && !_editados.contains('chave')) {
+      if (tiposDeChave.containsKey(a.tipo)) _tipo = a.tipo;
+      por('chave', _chave, a.chave);
+    }
+    por('recebedor', _recebedor, a.recebedor);
+    por('cidade', _cidade, a.cidade);
+    por('whatsapp', _whatsapp, a.whatsapp);
+  }
+
   @override
   void initState() {
     super.initState();
     final a = widget.atual;
-    _tipo = a != null && tiposDeChave.containsKey(a.tipo)
-        ? a.tipo
-        : 'aleatoria';
-    _chave = TextEditingController(text: a?.chave ?? '')..addListener(_mudou);
-    _recebedor = TextEditingController(text: a?.recebedor ?? '')
-      ..addListener(_mudou);
+    _tipo =
+        a != null && tiposDeChave.containsKey(a.tipo) ? a.tipo : 'aleatoria';
+    _chave = TextEditingController(text: a?.chave ?? '');
+    _recebedor = TextEditingController(text: a?.recebedor ?? '');
     _cidade = TextEditingController(text: a?.cidade ?? '');
     _whatsapp = TextEditingController(text: a?.whatsapp ?? '');
   }
-
-  void _mudou() => setState(() {});
 
   @override
   void dispose() {
@@ -137,6 +166,7 @@ class _ReceberPorPixViewState extends State<ReceberPorPixView> {
   }
 
   Future<void> _salvar() async {
+    final antes = widget.atual;
     setState(() {
       _salvando = true;
       _erro = null;
@@ -152,15 +182,27 @@ class _ReceberPorPixViewState extends State<ReceberPorPixView> {
         ),
       );
       if (!mounted) return;
+      // Regravar o mesmo Pix numa loja suspensa não tira a suspensão.
+      final segueSuspenso =
+          antes?.situacao == SituacaoDoPix.suspenso &&
+          antes!.tipo == _tipo &&
+          antes.chave == _chave.text.trim() &&
+          antes.recebedor == _recebedor.text.trim();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             liberado
                 ? 'Salvo. O recebimento segue liberado.'
+                : segueSuspenso
+                ? 'Salvo. $textoSuspenso.'
                 : 'Salvo. $textoAguardandoLiberacao.',
           ),
         ),
       );
+      // Daqui em diante vale o que o servidor gravou (chave e WhatsApp
+      // voltam normalizados). O documento pode já ter chegado.
+      _editados.clear();
+      if (!identical(antes, widget.atual)) setState(_acompanhar);
     } on FalhaNoRecebimento catch (e) {
       if (mounted) setState(() => _erro = e.frase);
     } catch (_) {
@@ -196,19 +238,25 @@ class _ReceberPorPixViewState extends State<ReceberPorPixView> {
             for (final t in tiposDeChave.entries)
               DropdownMenuItem(value: t.key, child: Text(t.value)),
           ],
-          onChanged: _salvando
-              ? null
-              : (v) => setState(() => _tipo = v ?? _tipo),
+          onChanged:
+              _salvando
+                  ? null
+                  : (v) {
+                    _tipo = v ?? _tipo;
+                    _editou('tipo');
+                  },
         ),
         TextField(
           key: const ValueKey('chave'),
           controller: _chave,
+          onChanged: (_) => _editou('chave'),
           enabled: !_salvando,
           decoration: const InputDecoration(labelText: 'Chave Pix'),
         ),
         TextField(
           key: const ValueKey('recebedor'),
           controller: _recebedor,
+          onChanged: (_) => _editou('recebedor'),
           enabled: !_salvando,
           maxLength: 25,
           decoration: const InputDecoration(
@@ -219,6 +267,7 @@ class _ReceberPorPixViewState extends State<ReceberPorPixView> {
         TextField(
           key: const ValueKey('cidade'),
           controller: _cidade,
+          onChanged: (_) => _editou('cidade'),
           enabled: !_salvando,
           maxLength: 15,
           decoration: const InputDecoration(labelText: 'Cidade'),
@@ -226,6 +275,7 @@ class _ReceberPorPixViewState extends State<ReceberPorPixView> {
         TextField(
           key: const ValueKey('whatsapp'),
           controller: _whatsapp,
+          onChanged: (_) => _editou('whatsapp'),
           enabled: !_salvando,
           keyboardType: TextInputType.phone,
           decoration: const InputDecoration(

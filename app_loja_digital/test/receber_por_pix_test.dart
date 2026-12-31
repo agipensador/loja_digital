@@ -5,10 +5,17 @@ import 'dart:async';
 
 import 'package:app_loja_digital/admin/liberar_recebimento.dart';
 import 'package:app_loja_digital/models/recebimento_pix.dart';
+import 'package:app_loja_digital/models/staff_member.dart' show Perm;
+import 'package:app_loja_digital/models/store_account.dart';
+import 'package:app_loja_digital/models/tenant_manager.dart';
+import 'package:app_loja_digital/models/user.dart';
+import 'package:app_loja_digital/models/user_manager.dart';
+import 'package:app_loja_digital/screens/profile/profile_screen.dart';
 import 'package:app_loja_digital/screens/recebimento/receber_por_pix_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 PixDaLojaGuardado _pix({
   bool liberado = false,
@@ -29,6 +36,8 @@ PixDaLojaGuardado _pix({
 class _Servico implements ServicoRecebimento {
   final guardados = <Map<String, String>>[];
   final liberados = <bool>[];
+  final conferidos = <String?>[];
+  Completer<void>? espera;
   Object? falha;
   bool segueLiberado = false;
 
@@ -54,11 +63,56 @@ class _Servico implements ServicoRecebimento {
   }
 
   @override
-  Future<bool> liberar(String storeId, {required bool liberar}) async {
+  Future<bool> liberar(
+    String storeId, {
+    required bool liberar,
+    PixDaLojaGuardado? conferido,
+  }) async {
+    await espera?.future;
     if (falha != null) throw falha!;
+    conferidos.add(conferido?.chave);
     liberados.add(liberar);
     return liberar;
   }
+}
+
+class _Usuario extends ChangeNotifier implements UserManager {
+  _Usuario({required this.masterEnabled});
+  @override
+  final bool masterEnabled;
+  @override
+  bool get isLoggedIn => true;
+  @override
+  bool get adminEnabled => true;
+  @override
+  bool get emailVerified => true;
+  @override
+  bool get clienteDaLoja => true;
+  @override
+  bool get agoraNao => false;
+  @override
+  String get staffRoleLabel => 'Funcionário';
+  @override
+  bool can(Perm perm) => false;
+  @override
+  User? get user => User(
+    id: 'ana',
+    name: 'Ana',
+    email: 'ana@loja.com',
+    password: '',
+    confirmPassword: '',
+  );
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Loja extends ChangeNotifier implements TenantManager {
+  @override
+  StoreAccount? get store => null;
+  @override
+  bool get isOwner => false;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void _alto(WidgetTester tester) {
@@ -108,7 +162,106 @@ void main() {
     });
   });
 
+  group('leitura só do servidor', () {
+    test('ignora o cache (antigo ou vazio) e entrega o do servidor', () async {
+      final vistos = <String?>[];
+      await Stream.fromIterable([
+        const LeituraDoPix(null, doCache: true),
+        LeituraDoPix(_pix(chave: 'antiga'), doCache: true),
+        LeituraDoPix(_pix(chave: 'nova'), doCache: false),
+        LeituraDoPix(_pix(chave: 'nova'), doCache: true),
+      ]).soDoServidor().forEach((p) => vistos.add(p?.chave));
+      expect(vistos, ['nova']);
+    });
+
+    testWidgets('sem rede avisa; quando a rede volta, a tela se acerta', (
+      tester,
+    ) async {
+      _alto(tester);
+      final banco = StreamController<LeituraDoPix>();
+      addTearDown(banco.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReceberPorPixScreen(
+            storeId: 'loja_ju',
+            ler: (_) => banco.stream.soDoServidor(),
+            servico: _Servico(),
+          ),
+        ),
+      );
+      banco.add(const LeituraDoPix(null, doCache: true));
+      await tester.pump();
+      expect(find.text(textoSemChave), findsNothing);
+      await tester.pump(const Duration(seconds: 13));
+      await tester.pump();
+      expect(find.text(FirebaseRecebimento.frasePadrao), findsOneWidget);
+      expect(find.byKey(const ValueKey('salvar-pix')), findsNothing);
+      banco.add(LeituraDoPix(_pix(), doCache: false));
+      await tester.pumpAndSettle();
+      expect(find.text(textoAguardandoLiberacao), findsOneWidget);
+    });
+
+    test('só a recusa da regra diz "só o dono"', () {
+      expect(
+        fraseDoErroDeLeitura(
+          FirebaseException(plugin: 'x', code: 'permission-denied'),
+        ),
+        textoSoDonoVePix,
+      );
+      expect(
+        fraseDoErroDeLeitura(FirebaseException(plugin: 'x', code: 'internal')),
+        FirebaseRecebimento.frasePadrao,
+      );
+    });
+
+    test('ao liberar vai o Pix conferido; ao suspender, não', () {
+      expect(pedidoDeLiberacao('aal', liberar: true, conferido: _pix()), {
+        'storeId': 'aal',
+        'liberar': true,
+        'conferido': {
+          'tipo': 'cnpj',
+          'chave': '12345678000195',
+          'recebedor': 'ARMARINHOS DA JU',
+        },
+      });
+      expect(pedidoDeLiberacao('aal', liberar: false), {
+        'storeId': 'aal',
+        'liberar': false,
+      });
+    });
+  });
+
+  group('item no perfil', () {
+    for (final dono in [true, false]) {
+      testWidgets(dono ? 'dono e sócio veem' : 'funcionário não vê', (
+        tester,
+      ) async {
+        _alto(tester);
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<UserManager>(
+                create: (_) => _Usuario(masterEnabled: dono),
+              ),
+              ChangeNotifierProvider<TenantManager>(create: (_) => _Loja()),
+            ],
+            child: const MaterialApp(home: ProfileScreen()),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Administração'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('receber-por-pix')),
+          dono ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+  });
+
   group('tela "Receber por Pix"', () {
+    String campo(WidgetTester tester, String nome) =>
+        tester.widget<TextField>(find.byKey(ValueKey(nome))).controller!.text;
+
     Widget tela(Stream<PixDaLojaGuardado?> leitura, _Servico s) => MaterialApp(
       home: ReceberPorPixScreen(
         storeId: 'loja_ju',
@@ -168,6 +321,76 @@ void main() {
       expect(find.text(textoSuspenso), findsOneWidget);
     });
 
+    testWidgets('o sócio troca a chave com a tela aberta: o campo não '
+        'editado acompanha, o editado fica', (tester) async {
+      _alto(tester);
+      final leitura = StreamController<PixDaLojaGuardado?>();
+      addTearDown(leitura.close);
+      final s = _Servico()..segueLiberado = true;
+      await tester.pumpWidget(tela(leitura.stream, s));
+      leitura.add(_pix(liberado: true, por: 'adm', chave: 'A'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('cidade')), 'CANOAS');
+      leitura.add(_pix(liberado: true, por: 'adm', chave: 'B'));
+      await tester.pumpAndSettle();
+      expect(campo(tester, 'chave'), 'B');
+      expect(campo(tester, 'cidade'), 'CANOAS');
+      expect(find.text(textoAvisoTrocarChave), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('salvar-pix')));
+      await tester.pumpAndSettle();
+      expect(s.guardados.single['chave'], 'B');
+      expect(s.guardados.single['cidade'], 'CANOAS');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('chave digitada pela metade: tipo e chave não se separam', (
+      tester,
+    ) async {
+      _alto(tester);
+      final leitura = StreamController<PixDaLojaGuardado?>();
+      addTearDown(leitura.close);
+      final s = _Servico();
+      await tester.pumpWidget(tela(leitura.stream, s));
+      leitura.add(null);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('chave')), 'abc');
+      leitura.add(_pix());
+      await tester.pumpAndSettle();
+      expect(campo(tester, 'chave'), 'abc');
+      expect(campo(tester, 'recebedor'), 'ARMARINHOS DA JU');
+      await tester.tap(find.byKey(const ValueKey('salvar-pix')));
+      await tester.pumpAndSettle();
+      expect(s.guardados.single['tipo'], 'aleatoria');
+    });
+
+    testWidgets('depois de salvar, o campo mostra o que o servidor gravou', (
+      tester,
+    ) async {
+      _alto(tester);
+      final leitura = StreamController<PixDaLojaGuardado?>();
+      addTearDown(leitura.close);
+      await tester.pumpWidget(tela(leitura.stream, _Servico()));
+      leitura.add(_pix());
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('chave')), 'ABC');
+      await tester.tap(find.byKey(const ValueKey('salvar-pix')));
+      await tester.pumpAndSettle();
+      leitura.add(_pix(chave: 'abc'));
+      await tester.pumpAndSettle();
+      expect(campo(tester, 'chave'), 'abc');
+    });
+
+    testWidgets('suspenso e salva sem trocar o Pix: diz que segue suspenso', (
+      tester,
+    ) async {
+      _alto(tester);
+      await tester.pumpWidget(tela(Stream.value(_pix(por: 'adm')), _Servico()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('salvar-pix')));
+      await tester.pumpAndSettle();
+      expect(find.text('Salvo. $textoSuspenso.'), findsOneWidget);
+    });
+
     testWidgets('liberado: data; trocar a chave avisa que suspende', (
       tester,
     ) async {
@@ -225,7 +448,12 @@ void main() {
     ) async {
       _alto(tester);
       await tester.pumpWidget(
-        tela(Stream.error(Exception('permission-denied')), _Servico()),
+        tela(
+          Stream.error(
+            FirebaseException(plugin: 'x', code: 'permission-denied'),
+          ),
+          _Servico(),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text(textoSoDonoVePix), findsOneWidget);
@@ -279,7 +507,45 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('liberar-pix')));
       await tester.pumpAndSettle();
       expect(s.liberados, [true]);
+      expect(s.conferidos, ['12345678000195']);
       expect(find.text('AAL: recebimento liberado.'), findsOneWidget);
+    });
+
+    testWidgets('a loja troca a chave com o diálogo aberto: avisa e pede '
+        'para conferir de novo', (tester) async {
+      _alto(tester);
+      final s = _Servico();
+      final leitura = StreamController<PixDaLojaGuardado?>();
+      addTearDown(leitura.close);
+      leitura.add(_pix(chave: 'A'));
+      await abrir(tester, leitura.stream, s);
+      leitura.add(_pix(chave: 'B'));
+      await tester.pumpAndSettle();
+      expect(find.text(textoPixMudou), findsOneWidget);
+      expect(find.byKey(const ValueKey('liberar-pix')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('conferi-pix-novo')));
+      await tester.pumpAndSettle();
+      expect(find.text(textoPixMudou), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('liberar-pix')));
+      await tester.pumpAndSettle();
+      expect(s.conferidos, ['B']);
+    });
+
+    testWidgets('tocar fora enquanto libera não fecha: a recusa aparece', (
+      tester,
+    ) async {
+      _alto(tester);
+      final s = _Servico()..espera = Completer<void>();
+      await abrir(tester, Stream.value(_pix()), s);
+      await tester.tap(find.byKey(const ValueKey('liberar-pix')));
+      await tester.pump();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Liberando...'), findsOneWidget);
+      s.falha = const FalhaNoRecebimento('Recusado.');
+      s.espera!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Recusado.'), findsOneWidget);
     });
 
     testWidgets('sem chave: não libera', (tester) async {

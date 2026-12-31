@@ -24,6 +24,7 @@ export type MotivoRecebimento =
   | 'whatsapp_invalido'
   | 'pedido_invalido'
   | 'sem_chave'
+  | 'chave_mudou'
   | 'falha_temporaria';
 
 type Codigo =
@@ -70,6 +71,10 @@ const ERROS: Record<MotivoRecebimento, { codigo: Codigo; frase: string }> = {
   sem_chave: {
     codigo: 'failed-precondition',
     frase: 'A loja ainda não informou a chave Pix.',
+  },
+  chave_mudou: {
+    codigo: 'failed-precondition',
+    frase: 'A loja trocou o Pix enquanto você conferia. Confira de novo.',
   },
   falha_temporaria: {
     codigo: 'internal',

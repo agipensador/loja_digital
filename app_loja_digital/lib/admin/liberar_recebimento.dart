@@ -72,13 +72,20 @@ class _LiberarRecebimentoDialogState extends State<LiberarRecebimentoDialog> {
   bool _indo = false;
   String? _erro;
 
-  Future<void> _liberar() async {
+  /// O Pix que está sendo conferido. Só muda quando a pessoa diz que viu.
+  PixDaLojaGuardado? _conferindo;
+
+  Future<void> _liberar(PixDaLojaGuardado conferido) async {
     setState(() {
       _indo = true;
       _erro = null;
     });
     try {
-      await widget.servico.liberar(widget.storeId, liberar: true);
+      await widget.servico.liberar(
+        widget.storeId,
+        liberar: true,
+        conferido: conferido,
+      );
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();
@@ -99,56 +106,87 @@ class _LiberarRecebimentoDialogState extends State<LiberarRecebimentoDialog> {
     stream: _pix,
     builder: (context, snap) {
       final pix = snap.data;
+      _conferindo ??= pix;
+      final mudou = pix != null && !pix.mesmoPix(_conferindo!);
       final carregando =
           !snap.hasData &&
           !snap.hasError &&
           snap.connectionState == ConnectionState.waiting;
-      return AlertDialog(
-        title: Text('Liberar recebimento — ${widget.nome}'),
-        content: carregando
-            ? const SizedBox(
-                height: 60,
-                child: Center(child: CircularProgressIndicator()),
+      // Não fecha no meio da liberação: a recusa precisa aparecer.
+      return PopScope(
+        canPop: !_indo,
+        child: AlertDialog(
+          title: Text('Liberar recebimento — ${widget.nome}'),
+          content:
+              carregando
+                  ? const SizedBox(
+                    height: 60,
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                  : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (snap.hasError)
+                        const Text('Não deu para ler o Pix da loja agora.')
+                      else if (pix == null)
+                        const Text(textoSemChave)
+                      else ...[
+                        if (mudou)
+                          const Text(
+                            textoPixMudou,
+                            style: TextStyle(
+                              color: Colors.red,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        Text(fraseDaSituacao(pix)),
+                        const SizedBox(height: 8),
+                        Text('Tipo: ${pix.tipoLegivel}'),
+                        SelectableText('Chave: ${pix.chave}'),
+                        Text('Recebedor: ${pix.recebedor}'),
+                        Text('Cidade: ${pix.cidade}'),
+                        Text('WhatsApp: ${pix.whatsapp}'),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Confira se a chave é da loja antes de liberar.',
+                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        ),
+                      ],
+                      if (_erro != null) ...[
+                        const SizedBox(height: 8),
+                        Text(_erro!, style: const TextStyle(color: Colors.red)),
+                      ],
+                    ],
+                  ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: _indo ? null : () => Navigator.of(context).pop(),
+              child: const Text('Fechar'),
+            ),
+            if (mudou)
+              ElevatedButton(
+                key: const ValueKey('conferi-pix-novo'),
+                onPressed:
+                    _indo
+                        ? null
+                        : () => setState(() {
+                          _conferindo = pix;
+                          _erro = null;
+                        }),
+                child: const Text('Conferi o novo'),
               )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  if (snap.hasError)
-                    const Text('Não deu para ler o Pix da loja agora.')
-                  else if (pix == null)
-                    const Text(textoSemChave)
-                  else ...[
-                    Text(fraseDaSituacao(pix)),
-                    const SizedBox(height: 8),
-                    Text('Tipo: ${pix.tipoLegivel}'),
-                    SelectableText('Chave: ${pix.chave}'),
-                    Text('Recebedor: ${pix.recebedor}'),
-                    Text('Cidade: ${pix.cidade}'),
-                    Text('WhatsApp: ${pix.whatsapp}'),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Confira se a chave é da loja antes de liberar.',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
-                  ],
-                  if (_erro != null) ...[
-                    const SizedBox(height: 8),
-                    Text(_erro!, style: const TextStyle(color: Colors.red)),
-                  ],
-                ],
+            else
+              ElevatedButton(
+                key: const ValueKey('liberar-pix'),
+                onPressed:
+                    _indo || pix == null || pix.liberado
+                        ? null
+                        : () => _liberar(pix),
+                child: Text(_indo ? 'Liberando...' : 'Liberar'),
               ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: _indo ? null : () => Navigator.of(context).pop(),
-            child: const Text('Fechar'),
-          ),
-          ElevatedButton(
-            key: const ValueKey('liberar-pix'),
-            onPressed: _indo || pix == null || pix.liberado ? null : _liberar,
-            child: Text(_indo ? 'Liberando...' : 'Liberar'),
-          ),
-        ],
+          ],
+        ),
       );
     },
   );
@@ -164,26 +202,27 @@ Future<void> suspenderRecebimento(
   final ok =
       await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: Text('Suspender o recebimento de $nome?'),
-          content: const Text(
-            'A loja deixa de vender pelo site com Pix até nova liberação.',
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Voltar'),
-            ),
-            TextButton(
-              key: const ValueKey('suspender-pix-ok'),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text(
-                'Suspender',
-                style: TextStyle(color: Colors.red),
+        builder:
+            (context) => AlertDialog(
+              title: Text('Suspender o recebimento de $nome?'),
+              content: const Text(
+                'A loja deixa de vender pelo site com Pix até nova liberação.',
               ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Voltar'),
+                ),
+                TextButton(
+                  key: const ValueKey('suspender-pix-ok'),
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text(
+                    'Suspender',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
       ) ??
       false;
   if (!ok || !context.mounted) return;

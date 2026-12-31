@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_loja_digital/services/criacao_de_loja.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -14,6 +16,8 @@ const String textoAvisoTrocarChave =
 const String textoAguardandoLiberacao = 'Aguardando liberação da InfoRizz';
 const String textoSemChave = 'A loja ainda não informou a chave Pix.';
 const String textoSuspenso = 'Recebimento suspenso pela InfoRizz';
+const String textoPixMudou =
+    'A loja trocou o Pix com esta janela aberta. Confira de novo.';
 const String textoSoDonoVePix = 'Só o dono ou um sócio da loja vê o Pix.';
 
 /// "DD/MM" na hora local.
@@ -86,6 +90,12 @@ class PixDaLojaGuardado {
         : SituacaoDoPix.suspenso;
   }
 
+  /// O mesmo Pix para a liberação: tipo, chave e recebedor (como a função).
+  bool mesmoPix(PixDaLojaGuardado outro) =>
+      tipo == outro.tipo &&
+      chave == outro.chave &&
+      recebedor == outro.recebedor;
+
   String get tipoLegivel => tiposDeChave[tipo] ?? tipo;
 }
 
@@ -118,14 +128,93 @@ String fraseDaSituacao(PixDaLojaGuardado? pix) {
 
 typedef LerPixDaLoja = Stream<PixDaLojaGuardado?> Function(String storeId);
 
-Stream<PixDaLojaGuardado?> lerPixDoBanco(String storeId) => FirebaseFirestore
-    .instance
-    .collection('stores')
-    .doc(storeId)
-    .collection('recebimento')
-    .doc('pix')
-    .snapshots()
-    .map((d) => PixDaLojaGuardado.deMapa(d.data()));
+Stream<PixDaLojaGuardado?> lerPixDoBanco(String storeId) =>
+    FirebaseFirestore.instance
+        .collection('stores')
+        .doc(storeId)
+        .collection('recebimento')
+        .doc('pix')
+        .snapshots(includeMetadataChanges: true)
+        .map(
+          (d) => LeituraDoPix(
+            PixDaLojaGuardado.deMapa(d.data()),
+            doCache: d.metadata.isFromCache,
+          ),
+        )
+        .soDoServidor();
+
+/// Uma leitura do documento, dizendo se veio do cache do aparelho.
+class LeituraDoPix {
+  const LeituraDoPix(this.pix, {required this.doCache});
+  final PixDaLojaGuardado? pix;
+  final bool doCache;
+}
+
+/// Não chegou resposta do servidor a tempo.
+class PixSemRede implements Exception {
+  const PixSemRede();
+}
+
+extension SoDoServidor on Stream<LeituraDoPix> {
+  /// Só o que o servidor confirmou. O cache pode ter a chave antiga (liberar
+  /// ou regravar a chave errada) ou nada (parecer "sem chave" com a loja
+  /// liberada). Sem resposta em [limite], avisa com [PixSemRede] e segue
+  /// ouvindo: quando a rede volta, a tela se acerta sozinha.
+  Stream<PixDaLojaGuardado?> soDoServidor({
+    Duration limite = const Duration(seconds: 12),
+  }) {
+    late final StreamController<PixDaLojaGuardado?> saida;
+    StreamSubscription<LeituraDoPix>? entrada;
+    Timer? espera;
+    saida = StreamController<PixDaLojaGuardado?>(
+      onListen: () {
+        espera = Timer(limite, () => saida.addError(const PixSemRede()));
+        entrada = listen(
+          (l) {
+            if (l.doCache) return;
+            espera?.cancel();
+            saida.add(l.pix);
+          },
+          onError: (Object e, StackTrace s) {
+            espera?.cancel();
+            saida.addError(e, s);
+          },
+          onDone: () {
+            espera?.cancel();
+            saida.close();
+          },
+        );
+      },
+      onCancel: () {
+        espera?.cancel();
+        return entrada?.cancel();
+      },
+    );
+    return saida.stream;
+  }
+}
+
+/// Erro ao ler o Pix: só a recusa da regra diz "só o dono".
+String fraseDoErroDeLeitura(Object? e) =>
+    e is FirebaseException && e.code == 'permission-denied'
+        ? textoSoDonoVePix
+        : FirebaseRecebimento.frasePadrao;
+
+/// O que vai para `liberarRecebimento`: ao liberar, o Pix que foi conferido.
+Map<String, Object> pedidoDeLiberacao(
+  String storeId, {
+  required bool liberar,
+  PixDaLojaGuardado? conferido,
+}) => <String, Object>{
+  'storeId': storeId,
+  'liberar': liberar,
+  if (conferido != null)
+    'conferido': <String, Object>{
+      'tipo': conferido.tipo,
+      'chave': conferido.chave,
+      'recebedor': conferido.recebedor,
+    },
+};
 
 /// Recusa de uma das funções, já com a frase da tela.
 class FalhaNoRecebimento implements Exception {
@@ -146,8 +235,13 @@ abstract class ServicoRecebimento {
     required String whatsapp,
   });
 
-  /// Liga ou desliga o recebimento (só o painel-mestre).
-  Future<bool> liberar(String storeId, {required bool liberar});
+  /// Liga ou desliga o recebimento (só o painel-mestre). Para ligar, vai o
+  /// Pix [conferido]: o servidor recusa se a loja trocou nesse meio-tempo.
+  Future<bool> liberar(
+    String storeId, {
+    required bool liberar,
+    PixDaLojaGuardado? conferido,
+  });
 }
 
 class FirebaseRecebimento implements ServicoRecebimento {
@@ -195,8 +289,14 @@ class FirebaseRecebimento implements ServicoRecebimento {
   });
 
   @override
-  Future<bool> liberar(String storeId, {required bool liberar}) =>
-      _chamar('liberarRecebimento', {'storeId': storeId, 'liberar': liberar});
+  Future<bool> liberar(
+    String storeId, {
+    required bool liberar,
+    PixDaLojaGuardado? conferido,
+  }) => _chamar(
+    'liberarRecebimento',
+    pedidoDeLiberacao(storeId, liberar: liberar, conferido: conferido),
+  );
 }
 
 /// A frase do servidor nos códigos que trazem frase da tela; nos outros
