@@ -7,6 +7,7 @@ import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/models/tenant_manager.dart';
 import 'package:app_loja_digital/common/custom_drawer/custom_drawer.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
+import 'package:app_loja_digital/screens/recebimento/receber_por_pix_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -44,8 +45,9 @@ class ProfileScreen extends StatelessWidget {
           }
 
           final user = userManager.user!;
-          final initial =
-              user.name.isNotEmpty ? user.name[0].toUpperCase() : '?';
+          final initial = user.name.isNotEmpty
+              ? user.name[0].toUpperCase()
+              : '?';
 
           return ListView(
             children: <Widget>[
@@ -185,8 +187,8 @@ class ProfileScreen extends StatelessWidget {
                       'CPF ou CNPJ, nome, endereço e contato no rodapé',
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap:
-                        () => Navigator.of(context).pushNamed('/dados_da_loja'),
+                    onTap: () =>
+                        Navigator.of(context).pushNamed('/dados_da_loja'),
                   ),
                 if (userManager.can(Perm.productsCreate))
                   ListTile(
@@ -196,9 +198,8 @@ class ProfileScreen extends StatelessWidget {
                       'Planilha CSV da Shopify, Nuvemshop ou modelo',
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap:
-                        () =>
-                            Navigator.of(context).pushNamed('/import_catalog'),
+                    onTap: () =>
+                        Navigator.of(context).pushNamed('/import_catalog'),
                   ),
                 if (userManager.can(Perm.stock)) ...[
                   const _StockAlerts(),
@@ -233,9 +234,8 @@ class ProfileScreen extends StatelessWidget {
                       'Áreas, dias e valores da sua entrega',
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap:
-                        () =>
-                            Navigator.of(context).pushNamed('/delivery_zones'),
+                    onTap: () =>
+                        Navigator.of(context).pushNamed('/delivery_zones'),
                   ),
               ],
               if (userManager.masterEnabled) ...[
@@ -254,6 +254,21 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).pushNamed('/team'),
+                ),
+                // L23: só dono e sócio (a regra só deixa eles lerem o Pix).
+                ListTile(
+                  key: const ValueKey('receber-por-pix'),
+                  leading: Icon(Icons.pix, color: primaryColor),
+                  title: const Text('Receber por Pix'),
+                  subtitle: const Text(
+                    'Chave em que a loja recebe e WhatsApp do comprovante',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ReceberPorPixScreen(),
+                    ),
+                  ),
                 ),
                 ListTile(
                   leading: Icon(Icons.workspace_premium, color: primaryColor),
@@ -318,50 +333,45 @@ class ProfileScreen extends StatelessWidget {
     final passwordController = TextEditingController();
     final String? password = await showDialog<String>(
       context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: const Text('Excluir conta'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Text(
-                  'Esta ação é irreversível. Sua conta, endereços e cartões '
-                  'serão apagados, e também o seu cadastro, o carrinho e os '
-                  'favoritos em todas as lojas em que você entrou. Pedidos já '
-                  'realizados continuam no histórico de cada loja.',
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  comGoogle
-                      ? 'Para confirmar, toque em "Excluir" e escolha de novo '
-                          'a sua conta Google.'
-                      : 'Digite sua senha para confirmar:',
-                ),
-                if (!comGoogle)
-                  TextField(
-                    controller: passwordController,
-                    obscureText: true,
-                    decoration: const InputDecoration(hintText: 'Senha'),
-                  ),
-              ],
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Excluir conta'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Text(
+              'Esta ação é irreversível. Sua conta, endereços e cartões '
+              'serão apagados, e também o seu cadastro, o carrinho e os '
+              'favoritos em todas as lojas em que você entrou. Pedidos já '
+              'realizados continuam no histórico de cada loja.',
             ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Cancelar'),
+            const SizedBox(height: 12),
+            Text(
+              comGoogle
+                  ? 'Para confirmar, toque em "Excluir" e escolha de novo '
+                        'a sua conta Google.'
+                  : 'Digite sua senha para confirmar:',
+            ),
+            if (!comGoogle)
+              TextField(
+                controller: passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(hintText: 'Senha'),
               ),
-              TextButton(
-                onPressed:
-                    () => Navigator.of(
-                      dialogContext,
-                    ).pop(comGoogle ? 'google' : passwordController.text),
-                child: const Text(
-                  'Excluir',
-                  style: TextStyle(color: Colors.red),
-                ),
-              ),
-            ],
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
           ),
+          TextButton(
+            onPressed: () => Navigator.of(
+              dialogContext,
+            ).pop(comGoogle ? 'google' : passwordController.text),
+            child: const Text('Excluir', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
     );
     passwordController.dispose();
 
@@ -423,40 +433,37 @@ class _CloseStoreTile extends StatelessWidget {
     final reasonController = TextEditingController();
     final String? reason = await showDialog<String>(
       context: context,
-      builder:
-          (c) => AlertDialog(
-            title: const Text('Encerrar a loja?'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Text(
-                  'O pedido vai para a equipe da plataforma, que '
-                  'confirma com você antes de tirar a loja do ar. Seus dados '
-                  'e pedidos não são apagados na hora.',
-                ),
-                TextField(
-                  controller: reasonController,
-                  decoration: const InputDecoration(
-                    hintText: 'Motivo (opcional)',
-                  ),
-                  maxLines: 2,
-                ),
-              ],
+      builder: (c) => AlertDialog(
+        title: const Text('Encerrar a loja?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Text(
+              'O pedido vai para a equipe da plataforma, que '
+              'confirma com você antes de tirar a loja do ar. Seus dados '
+              'e pedidos não são apagados na hora.',
             ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.pop(c),
-                child: const Text('Cancelar'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(c, reasonController.text.trim()),
-                child: const Text(
-                  'Solicitar encerramento',
-                  style: TextStyle(color: Colors.red),
-                ),
-              ),
-            ],
+            TextField(
+              controller: reasonController,
+              decoration: const InputDecoration(hintText: 'Motivo (opcional)'),
+              maxLines: 2,
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Cancelar'),
           ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, reasonController.text.trim()),
+            child: const Text(
+              'Solicitar encerramento',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
     );
     reasonController.dispose();
     if (reason == null) return;
@@ -489,8 +496,8 @@ class _StockAlerts extends StatelessWidget {
           ),
           subtitle: const Text('Toque para ver e pedir reposição'),
           trailing: const Icon(Icons.chevron_right),
-          onTap:
-              () => Navigator.of(context).pushNamed('/stock', arguments: l.id),
+          onTap: () =>
+              Navigator.of(context).pushNamed('/stock', arguments: l.id),
         ),
       );
     }

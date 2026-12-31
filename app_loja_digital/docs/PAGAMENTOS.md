@@ -200,18 +200,23 @@ Código em `functions/src/pedido/`. Não leem nem gravam o banco: a
   minúsculas); WhatsApp sem DDI ganha o 55 (fixo vale); recebedor até 25 e
   cidade até 15 letras, espaços repetidos viram um. Trocar o tipo, a chave
   ou o recebedor de loja liberada grava `liberado: false` e
-  `recebePix: false`; mudar só WhatsApp ou cidade mantém a liberação.
-- **`liberarRecebimento({storeId, liberar})` → `{liberado}`** — só
-  superadmin. Liberar sem chave → `sem_chave`. Grava `liberado`,
+  `recebePix: false`; mudar só WhatsApp ou cidade mantém a liberação (ou a
+  suspensão, com quem decidiu).
+- **`liberarRecebimento({storeId, liberar, conferido})` → `{liberado}`** —
+  só superadmin. Para liberar, `conferido: {tipo, chave, recebedor}` é o Pix
+  que a pessoa olhou; se a loja trocou no meio → `chave_mudou`; sem ele →
+  `pedido_invalido`. Suspender não precisa. Liberar sem chave → `sem_chave`. Grava `liberado`,
   `liberadoPor`, `liberadoEm` no Pix e `recebePix` na loja, na mesma
   transação. Desligar loja sem chave só garante `recebePix: false`.
 - **Motivos de recusa** (em `details.motivo`): `sem_login`, `loja_invalida`,
   `loja_nao_existe`, `so_dono`, `so_plataforma`, `tipo_invalido`,
   `chave_invalida`, `recebedor_invalido`, `cidade_invalida`,
-  `whatsapp_invalido`, `pedido_invalido`, `sem_chave`, `falha_temporaria`.
+  `whatsapp_invalido`, `pedido_invalido`, `sem_chave`, `chave_mudou`,
+  `falha_temporaria`.
 - Código: `functions/src/recebimento/` (regra pura em `pix.ts`, casos em
   `recebimento.ts`, banco em `firestore_recebimento.ts`).
-- **Falta:** as telas "Receber por Pix" e "Liberar" (L23). Nada publicado:
+- **Telas:** "Receber por Pix" e "Liberar recebimento…" (L23, 31/12). O
+  servidor vai ao ar **antes** do site e do painel. Nada publicado:
   para valer no ar, `firebase deploy --only functions,firestore:rules` (só o
   dono).
 

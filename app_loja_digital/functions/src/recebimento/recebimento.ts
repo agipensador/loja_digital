@@ -86,12 +86,14 @@ export async function guardarPixDaLoja(
     if (!loja) throw new ErroRecebimento('loja_nao_existe');
     if (!loja.masters.includes(uid)) throw new ErroRecebimento('so_dono');
     const feito = await repo.atualizar(storeId, (atual) => {
-      const segue = !!atual?.liberado && !precisaLiberarDeNovo(atual, pix);
+      // Mesmo Pix: fica como estava (liberado, ou suspenso com quem decidiu).
+      const mesmo = !!atual && !precisaLiberarDeNovo(atual, pix);
+      const segue = mesmo && atual.liberado;
       const recebimento: Recebimento = {
         ...pix,
         liberado: segue,
-        liberadoPor: segue ? atual!.liberadoPor : null,
-        liberadoEm: segue ? atual!.liberadoEm : null,
+        liberadoPor: mesmo ? atual.liberadoPor : null,
+        liberadoEm: mesmo ? atual.liberadoEm : null,
         atualizadoEm: agora,
       };
       return { recebimento, recebePix: segue };
@@ -100,9 +102,20 @@ export async function guardarPixDaLoja(
   });
 }
 
+/** O Pix que a pessoa do painel olhou antes de liberar. */
+function conferidoDe(dados: unknown): { tipo: string; chave: string; recebedor: string } {
+  const c = (dados as { conferido?: unknown }).conferido as Record<string, unknown> | null | undefined;
+  if (typeof c?.tipo !== 'string' || typeof c.chave !== 'string' || typeof c.recebedor !== 'string') {
+    throw new ErroRecebimento('pedido_invalido');
+  }
+  return { tipo: c.tipo, chave: c.chave, recebedor: c.recebedor };
+}
+
 /**
- * `liberarRecebimento({storeId, liberar})` — só superadmin. Liberar sem chave
- * guardada → `sem_chave`. Desligar sem chave só garante `recebePix: false`.
+ * `liberarRecebimento({storeId, liberar, conferido})` — só superadmin. Para
+ * liberar, `conferido` ({tipo, chave, recebedor}) é o Pix que a pessoa olhou:
+ * se a loja trocou no meio → `chave_mudou` (L23). Liberar sem chave guardada
+ * → `sem_chave`. Desligar sem chave só garante `recebePix: false`.
  */
 export async function liberarRecebimento(
   repo: RepositorioRecebimento,
@@ -114,6 +127,7 @@ export async function liberarRecebimento(
   const storeId = storeIdDe(dados);
   const liberar = (dados as { liberar?: unknown }).liberar;
   if (typeof liberar !== 'boolean') throw new ErroRecebimento('pedido_invalido');
+  const conferido = liberar ? conferidoDe(dados) : undefined;
   return noBanco('liberarRecebimento', async () => {
     if (!(await repo.ehSuperadmin(uid))) throw new ErroRecebimento('so_plataforma');
     if (!(await repo.loja(storeId))) throw new ErroRecebimento('loja_nao_existe');
@@ -121,6 +135,14 @@ export async function liberarRecebimento(
       if (!atual) {
         if (liberar) throw new ErroRecebimento('sem_chave');
         return { recebePix: false };
+      }
+      if (
+        conferido &&
+        (conferido.tipo !== atual.tipo ||
+          conferido.chave !== atual.chave ||
+          conferido.recebedor !== atual.recebedor)
+      ) {
+        throw new ErroRecebimento('chave_mudou');
       }
       return {
         recebimento: { ...atual, liberado: liberar, liberadoPor: uid, liberadoEm: agora },

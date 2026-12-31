@@ -34,6 +34,8 @@ const CPF = '52998224725';
 const CNPJ = '11222333000181';
 const UUID = '123e4567-e89b-42d3-a456-426614174000';
 
+const CONFERIDO = { tipo: 'aleatoria', chave: UUID, recebedor: 'Always About Love' };
+
 const pedido = (extra: Record<string, unknown> = {}) => ({
   storeId: 'aal',
   tipo: 'aleatoria',
@@ -208,7 +210,7 @@ describe('guardarPixDaLoja', () => {
   async function liberada() {
     const repo = new RecebimentoFalso();
     await guardarPixDaLoja(repo, DONA, pedido(), AGORA);
-    await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true }, AGORA);
+    await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO }, AGORA);
     assert.equal(repo.recebePix.get('aal'), true);
     return repo;
   }
@@ -285,7 +287,7 @@ describe('liberarRecebimento', () => {
   it('superadmin libera: liberado, quem e quando no Pix; recebePix na loja', async () => {
     const repo = new RecebimentoFalso();
     await guardarPixDaLoja(repo, DONA, pedido(), AGORA);
-    assert.deepEqual(await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true }, DEPOIS), {
+    assert.deepEqual(await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO }, DEPOIS), {
       liberado: true,
     });
     const p = repo.pix.get('aal')!;
@@ -296,11 +298,56 @@ describe('liberarRecebimento', () => {
     assert.equal(repo.recebePix.get('aal'), true);
   });
 
+  it('a loja trocou o Pix depois de conferido: recusa, nada muda (L23)', async () => {
+    const repo = new RecebimentoFalso();
+    await guardarPixDaLoja(repo, DONA, pedido());
+    for (const troca of [{ tipo: 'cnpj', chave: CNPJ }, { recebedor: 'Outra Pessoa' }]) {
+      await guardarPixDaLoja(repo, DONA, pedido(troca));
+      const antes = repo.gravacoes;
+      assert.equal(
+        await motivoDe(liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO })),
+        'chave_mudou',
+      );
+      assert.equal(repo.gravacoes, antes);
+      assert.equal(repo.pix.get('aal')!.liberado, false);
+      assert.equal(repo.recebePix.get('aal'), false);
+    }
+    // WhatsApp e cidade não são o que se confere para liberar.
+    await guardarPixDaLoja(repo, DONA, pedido({ cidade: 'Campinas' }));
+    await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO });
+    assert.equal(repo.recebePix.get('aal'), true);
+  });
+
+  it('liberar sem dizer o que conferiu: pedido_invalido; suspender não precisa', async () => {
+    const repo = new RecebimentoFalso();
+    await guardarPixDaLoja(repo, DONA, pedido());
+    for (const conferido of [undefined, null, {}, { ...CONFERIDO, chave: 1 }]) {
+      assert.equal(
+        await motivoDe(liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true, conferido })),
+        'pedido_invalido',
+      );
+    }
+    assert.deepEqual(await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: false }), { liberado: false });
+  });
+
+  it('suspensa e o dono regrava o mesmo Pix: segue suspensa, com quem decidiu', async () => {
+    const repo = new RecebimentoFalso();
+    await guardarPixDaLoja(repo, DONA, pedido());
+    await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: false }, AGORA);
+    assert.deepEqual(await guardarPixDaLoja(repo, DONA, pedido({ cidade: 'Campinas' }), DEPOIS), { liberado: false });
+    const p = repo.pix.get('aal')!;
+    assert.equal(p.liberadoPor, 'super');
+    assert.equal(p.liberadoEm, AGORA);
+    assert.equal(repo.recebePix.get('aal'), false);
+    await guardarPixDaLoja(repo, DONA, pedido({ tipo: 'cnpj', chave: CNPJ }));
+    assert.equal(repo.pix.get('aal')!.liberadoPor, null);
+  });
+
   it('desliga; liberar duas vezes não quebra', async () => {
     const repo = new RecebimentoFalso();
     await guardarPixDaLoja(repo, DONA, pedido());
-    await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true });
-    await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true });
+    await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO });
+    await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO });
     assert.deepEqual(await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: false }, DEPOIS), {
       liberado: false,
     });
@@ -311,7 +358,7 @@ describe('liberarRecebimento', () => {
 
   it('sem chave: liberar → sem_chave, nada gravado; desligar só garante recebePix false', async () => {
     const repo = new RecebimentoFalso();
-    assert.equal(await motivoDe(liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true })), 'sem_chave');
+    assert.equal(await motivoDe(liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO })), 'sem_chave');
     assert.equal(repo.recebePix.has('aal'), false);
     assert.deepEqual(await liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: false }), { liberado: false });
     assert.equal(repo.pix.has('aal'), false);
@@ -322,8 +369,8 @@ describe('liberarRecebimento', () => {
     const repo = new RecebimentoFalso();
     await guardarPixDaLoja(repo, DONA, pedido());
     const antes = repo.gravacoes;
-    assert.equal(await motivoDe(liberarRecebimento(repo, null, { storeId: 'aal', liberar: true })), 'sem_login');
-    assert.equal(await motivoDe(liberarRecebimento(repo, DONA, { storeId: 'aal', liberar: true })), 'so_plataforma');
+    assert.equal(await motivoDe(liberarRecebimento(repo, null, { storeId: 'aal', liberar: true, conferido: CONFERIDO })), 'sem_login');
+    assert.equal(await motivoDe(liberarRecebimento(repo, DONA, { storeId: 'aal', liberar: true, conferido: CONFERIDO })), 'so_plataforma');
     for (const liberar of ['true', 1, undefined, null]) {
       assert.equal(
         await motivoDe(liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar })),
@@ -331,7 +378,7 @@ describe('liberarRecebimento', () => {
         String(liberar),
       );
     }
-    assert.equal(await motivoDe(liberarRecebimento(repo, PLATAFORMA, { storeId: 'nada', liberar: true })), 'loja_nao_existe');
+    assert.equal(await motivoDe(liberarRecebimento(repo, PLATAFORMA, { storeId: 'nada', liberar: true, conferido: CONFERIDO })), 'loja_nao_existe');
     assert.equal(repo.gravacoes, antes);
     assert.equal(repo.recebePix.get('aal'), false);
   });
@@ -343,7 +390,7 @@ describe('liberarRecebimento', () => {
     console.error = () => undefined;
     try {
       assert.equal(
-        await motivoDe(liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true })),
+        await motivoDe(liberarRecebimento(repo, PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO })),
         'falha_temporaria',
       );
     } finally {
@@ -434,7 +481,7 @@ describe('FirestoreRecebimento (banco real, Firestore falso)', () => {
     assert.deepEqual(docs.get('stores/aal'), { masters: ['dona', 7], name: 'AAL', recebePix: false });
     // A chave e o WhatsApp não aparecem no documento público.
     assert.ok(!JSON.stringify(docs.get('stores/aal')).includes(UUID));
-    await liberarRecebimento(new FirestoreRecebimento(db), PLATAFORMA, { storeId: 'aal', liberar: true }, AGORA);
+    await liberarRecebimento(new FirestoreRecebimento(db), PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO }, AGORA);
     assert.equal(docs.get('stores/aal')!.recebePix, true);
     assert.equal(docs.get('stores/aal/recebimento/pix')!.liberadoPor, 'super');
   });
@@ -442,7 +489,7 @@ describe('FirestoreRecebimento (banco real, Firestore falso)', () => {
   it('decidir recusa (sem chave): nada é gravado', async () => {
     const { db, docs } = bancoFalso();
     assert.equal(
-      await motivoDe(liberarRecebimento(new FirestoreRecebimento(db), PLATAFORMA, { storeId: 'aal', liberar: true })),
+      await motivoDe(liberarRecebimento(new FirestoreRecebimento(db), PLATAFORMA, { storeId: 'aal', liberar: true, conferido: CONFERIDO })),
       'sem_chave',
     );
     assert.equal(docs.get('stores/aal')!.recebePix, undefined);

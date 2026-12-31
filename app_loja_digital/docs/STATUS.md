@@ -9,6 +9,29 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2026-12-31 — telas "Receber por Pix" e "Liberar recebimento" (tarefa L23, Opus)
+
+- **Perfil do dono e do sócio → "Receber por Pix"**
+  (`lib/screens/recebimento/`): tipo, chave, recebedor, cidade e WhatsApp;
+  salva pela função; mostra aguardando, liberado em DD/MM ou suspenso.
+  Funcionário não vê o item. Trocar tipo, chave ou recebedor avisa que as
+  vendas param até nova liberação.
+- **Painel-mestre:** coluna "Pix" e, no menu, "Liberar recebimento…" (mostra
+  o Pix para conferir) e "Suspender recebimento"
+  (`lib/admin/liberar_recebimento.dart`).
+- **Só libera o que foi conferido:** o painel manda o Pix que estava na tela
+  e o servidor recusa se a loja trocou no meio (`chave_mudou`). Com o diálogo
+  aberto, a troca aparece e pede nova conferência.
+- **Só vale o que o servidor confirmou:** o cache do aparelho é ignorado
+  nestas telas; sem rede por 12 s, avisa, e se acerta quando a rede volta.
+- Campo não editado acompanha a troca feita por um sócio em outro aparelho.
+- Loja suspensa que regrava o mesmo Pix continua suspensa (antes virava
+  "aguardando").
+- **Antes do site e do painel:** publicar as funções (`liberarRecebimento`
+  mudou). Contrato em `docs/PAGAMENTOS.md`.
+- Testes: `test/receber_por_pix_test.dart`, `functions/test/recebimento.test.ts`.
+- Portão (31/12): app 563/563, funções 289/289, analyze sem aviso novo.
+
 ### Rodada 2026-12-29 — painel: Pix primeiro, confirmar pagamento e cancelar com estoque (tarefa L25, Opus)
 
 - **Filtro e ordem:** "Aguardando pagamento" entra no filtro padrão e é o

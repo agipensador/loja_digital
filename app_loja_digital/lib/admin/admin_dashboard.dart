@@ -1,6 +1,7 @@
 import 'package:app_loja_digital/helpers/br_format.dart';
 import 'package:app_loja_digital/models/cadastro_na_loja.dart';
 import 'package:app_loja_digital/models/conexao_a2.dart';
+import 'package:app_loja_digital/admin/liberar_recebimento.dart';
 import 'package:app_loja_digital/models/plan.dart';
 import 'package:app_loja_digital/models/store_account.dart';
 import 'package:app_loja_digital/models/subscription.dart';
@@ -75,11 +76,10 @@ class _StoresTab extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add_business),
         label: const Text('Nova loja'),
-        onPressed:
-            () => showDialog<void>(
-              context: context,
-              builder: (_) => const _NewStoreDialog(),
-            ),
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (_) => const _NewStoreDialog(),
+        ),
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: AdminDashboard._db.collection('stores').snapshots(),
@@ -90,13 +90,11 @@ class _StoresTab extends StatelessWidget {
           if (!snap.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final stores =
-              snap.data!.docs.map(StoreAccount.fromDocument).toList()
-                ..sort((a, b) => a.name.compareTo(b.name));
-          int count(SubscriptionStatus s) =>
-              stores
-                  .where((x) => x.active && x.subscription.status == s)
-                  .length;
+          final stores = snap.data!.docs.map(StoreAccount.fromDocument).toList()
+            ..sort((a, b) => a.name.compareTo(b.name));
+          int count(SubscriptionStatus s) => stores
+              .where((x) => x.active && x.subscription.status == s)
+              .length;
           final mrr = stores
               .where(
                 (s) =>
@@ -155,6 +153,7 @@ class _StoresTab extends StatelessWidget {
                       DataColumn(label: Text('Plano')),
                       DataColumn(label: Text('Situação')),
                       DataColumn(label: Text('A2')),
+                      DataColumn(label: Text('Pix')),
                       DataColumn(label: Text('Vence em')),
                       DataColumn(label: Text('Visitas (mês)')),
                       DataColumn(label: Text('Produtos')),
@@ -176,6 +175,8 @@ class _StoresTab extends StatelessWidget {
     final sub = s.subscription;
     final pendingOwner = s.masters.isEmpty;
     return DataRow(
+      // A linha segue a loja, não a posição (a coluna Pix escuta uma loja).
+      key: ValueKey(s.id),
       cells: [
         DataCell(
           Text('${s.name}\n${s.id}${pendingOwner ? ' · aguardando dono' : ''}'),
@@ -191,30 +192,29 @@ class _StoresTab extends StatelessWidget {
                 : '${s.conexaoA2.rotulo}\n${DateFormat('dd/MM').format(s.conexaoA2.em!)}',
           ),
         ),
+        // L23: sem chave, aguardando, liberado ou suspenso.
+        DataCell(ColunaPix(key: ValueKey('pix-${s.id}'), storeId: s.id)),
         DataCell(Text(DateFormat('dd/MM/yyyy').format(sub.coveredUntil))),
         DataCell(
           FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-            future:
-                ref
-                    .collection('stats')
-                    .doc(UsageService.monthKey(DateTime.now()))
-                    .get(),
-            builder:
-                (_, v) => Text(
-                  AdminDashboard._int.format(
-                    ((v.data?.data()?['visits'] ?? 0) as num).toInt(),
-                  ),
-                ),
+            future: ref
+                .collection('stats')
+                .doc(UsageService.monthKey(DateTime.now()))
+                .get(),
+            builder: (_, v) => Text(
+              AdminDashboard._int.format(
+                ((v.data?.data()?['visits'] ?? 0) as num).toInt(),
+              ),
+            ),
           ),
         ),
         DataCell(
           FutureBuilder<AggregateQuerySnapshot>(
-            future:
-                ref
-                    .collection('products')
-                    .where('deleted', isEqualTo: false)
-                    .count()
-                    .get(),
+            future: ref
+                .collection('products')
+                .where('deleted', isEqualTo: false)
+                .count()
+                .get(),
             builder: (_, c) => Text('${c.data?.count ?? '…'}'),
           ),
         ),
@@ -224,55 +224,60 @@ class _StoresTab extends StatelessWidget {
               IconButton(
                 tooltip: 'Produtos da loja',
                 icon: const Icon(Icons.inventory_2_outlined),
-                onPressed:
-                    () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => _StoreProductsPage(s.id, s.name),
-                      ),
-                    ),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => _StoreProductsPage(s.id, s.name),
+                  ),
+                ),
               ),
               PopupMenuButton<String>(
                 tooltip: 'Mais ações',
                 onSelected: (action) => _act(context, s, action),
-                itemBuilder:
-                    (_) => [
-                      for (final p in PlanCatalog.all)
-                        if (p.id != s.planId)
-                          PopupMenuItem(
-                            value: 'plan:${p.id}',
-                            child: Text('Mudar para ${p.name}'),
-                          ),
-                      const PopupMenuItem(
-                        value: 'trial30',
-                        child: Text('Estender grátis +30 dias'),
-                      ),
-                      const PopupMenuItem(
-                        value: 'paid30',
-                        child: Text('Registrar pagamento (+1 mês)'),
-                      ),
+                itemBuilder: (_) => [
+                  for (final p in PlanCatalog.all)
+                    if (p.id != s.planId)
                       PopupMenuItem(
-                        value: 'toggle',
-                        child: Text(
-                          s.active ? 'Desativar loja' : 'Reativar loja',
-                        ),
+                        value: 'plan:${p.id}',
+                        child: Text('Mudar para ${p.name}'),
                       ),
-                      // L11: a chave do A2 é colada aqui e nunca mais aparece.
-                      PopupMenuItem(
-                        value: 'a2chave',
-                        child: Text(
-                          s.conexaoA2.conectada
-                              ? 'Trocar a chave do A2…'
-                              : 'Chave do A2…',
-                        ),
-                      ),
-                      // Em qualquer situação: desconectar de novo tira do A2
-                      // o que sobrou (lote que falhou, loja com chave colada
-                      // antes da L11). A função aceita qualquer estado.
-                      const PopupMenuItem(
-                        value: 'a2sair',
-                        child: Text('Desconectar do A2'),
-                      ),
-                    ],
+                  const PopupMenuItem(
+                    value: 'trial30',
+                    child: Text('Estender grátis +30 dias'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'paid30',
+                    child: Text('Registrar pagamento (+1 mês)'),
+                  ),
+                  PopupMenuItem(
+                    value: 'toggle',
+                    child: Text(s.active ? 'Desativar loja' : 'Reativar loja'),
+                  ),
+                  // L11: a chave do A2 é colada aqui e nunca mais aparece.
+                  PopupMenuItem(
+                    value: 'a2chave',
+                    child: Text(
+                      s.conexaoA2.conectada
+                          ? 'Trocar a chave do A2…'
+                          : 'Chave do A2…',
+                    ),
+                  ),
+                  // Em qualquer situação: desconectar de novo tira do A2
+                  // o que sobrou (lote que falhou, loja com chave colada
+                  // antes da L11). A função aceita qualquer estado.
+                  const PopupMenuItem(
+                    value: 'a2sair',
+                    child: Text('Desconectar do A2'),
+                  ),
+                  // L23: confere a chave antes de liberar a venda.
+                  const PopupMenuItem(
+                    value: 'pixliberar',
+                    child: Text('Liberar recebimento…'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'pixsuspender',
+                    child: Text('Suspender recebimento'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -288,6 +293,17 @@ class _StoresTab extends StatelessWidget {
         context: context,
         builder: (_) => ChaveDoA2Dialog(loja: s),
       );
+      return;
+    }
+    if (action == 'pixliberar') {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => LiberarRecebimentoDialog(storeId: s.id, nome: s.name),
+      );
+      return;
+    }
+    if (action == 'pixsuspender') {
+      await suspenderRecebimento(context, storeId: s.id, nome: s.name);
       return;
     }
     try {
@@ -390,9 +406,9 @@ class _ChaveDoA2DialogState extends State<ChaveDoA2Dialog> {
             Text(
               pedido
                   ? 'A loja pediu a conexão. Cole a chave emitida no A2 '
-                      '(npm run key:issue). Ela não aparece de novo.'
+                        '(npm run key:issue). Ela não aparece de novo.'
                   : 'Cole a chave emitida no A2 (npm run key:issue). Ela não '
-                      'aparece de novo.',
+                        'aparece de novo.',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -646,18 +662,17 @@ class _StoreProductsPageState extends State<_StoreProductsPage> {
                 }
                 final docs =
                     snap.data!.docs.where((d) {
-                        final data = d.data();
-                        if (!_showHidden && data['deleted'] == true) {
-                          return false;
-                        }
-                        final text =
-                            '${data['name'] ?? ''} ${data['category'] ?? ''}'
-                                .toLowerCase();
-                        return text.contains(_query);
-                      }).toList()
-                      ..sort(
-                        (a, b) => '${a['name']}'.compareTo('${b['name']}'),
-                      );
+                      final data = d.data();
+                      if (!_showHidden && data['deleted'] == true) {
+                        return false;
+                      }
+                      final text =
+                          '${data['name'] ?? ''} ${data['category'] ?? ''}'
+                              .toLowerCase();
+                      return text.contains(_query);
+                    }).toList()..sort(
+                      (a, b) => '${a['name']}'.compareTo('${b['name']}'),
+                    );
                 if (docs.isEmpty) {
                   return const Center(child: Text('Nenhum produto.'));
                 }
@@ -697,25 +712,23 @@ class _StoreProductsPageState extends State<_StoreProductsPage> {
                           IconButton(
                             tooltip: 'Editar',
                             icon: const Icon(Icons.edit),
-                            onPressed:
-                                () => showDialog<void>(
-                                  context: context,
-                                  builder:
-                                      (_) =>
-                                          _EditProductDialog(d.reference, data),
-                                ),
+                            onPressed: () => showDialog<void>(
+                              context: context,
+                              builder: (_) =>
+                                  _EditProductDialog(d.reference, data),
+                            ),
                           ),
                           IconButton(
-                            tooltip:
-                                hidden ? 'Mostrar na loja' : 'Ocultar da loja',
+                            tooltip: hidden
+                                ? 'Mostrar na loja'
+                                : 'Ocultar da loja',
                             icon: Icon(
                               hidden ? Icons.visibility : Icons.visibility_off,
                             ),
-                            onPressed:
-                                () => d.reference.update({
-                                  'deleted': !hidden,
-                                  'updatedAt': FieldValue.serverTimestamp(),
-                                }),
+                            onPressed: () => d.reference.update({
+                              'deleted': !hidden,
+                              'updatedAt': FieldValue.serverTimestamp(),
+                            }),
                           ),
                         ],
                       ),
@@ -1113,17 +1126,16 @@ class _AnnouncementsTabState extends State<_AnnouncementsTab> {
         const Divider(height: 32),
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _col.orderBy('createdAt', descending: true).snapshots(),
-          builder:
-              (_, snap) => Column(
-                children: [
-                  for (final d in snap.data?.docs ?? [])
-                    ListTile(
-                      leading: const Icon(Icons.campaign),
-                      title: Text('${d['title']}'),
-                      subtitle: Text('${d['body']}'),
-                    ),
-                ],
-              ),
+          builder: (_, snap) => Column(
+            children: [
+              for (final d in snap.data?.docs ?? [])
+                ListTile(
+                  leading: const Icon(Icons.campaign),
+                  title: Text('${d['title']}'),
+                  subtitle: Text('${d['body']}'),
+                ),
+            ],
+          ),
         ),
       ],
     );

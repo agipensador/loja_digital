@@ -85,7 +85,7 @@ function recebimento<T>(
 
 /** `guardarPixDaLoja({storeId, tipo, chave, recebedor, cidade, whatsapp})` → `{liberado}` (dono ou sócio). */
 export const guardarPixDaLoja = recebimento('guardarPixDaLoja', guardarPix);
-/** `liberarRecebimento({storeId, liberar})` → `{liberado}` (só superadmin). */
+/** `liberarRecebimento({storeId, liberar, conferido})` → `{liberado}` (só superadmin). */
 export const liberarRecebimento = recebimento('liberarRecebimento', liberarRecebimentoCaso);
 
 /**
