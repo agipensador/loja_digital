@@ -144,9 +144,14 @@ jobs:
         run: npm ci
 
       # Os parâmetros das funções (defineString) vêm do functions/.env, que
-      # não vai para o git. No deploy sem perguntas, parâmetro sem valor fica
-      # com o padrão — e o padrão de A2_OFFER_INGEST_URL é vazio, que DESLIGA
-      # o envio ao A2. Os valores vêm das variáveis (vars) do environment.
+      # não vai para o git. Os valores vêm das variáveis (vars) do environment.
+      # ATENÇÃO (L50): no deploy sem perguntas, parâmetro AUSENTE do arquivo é
+      # erro, mesmo com padrão no código (firebase-tools 15.28.2,
+      # lib/deploy/functions/params.js:157-176); presente e vazio é aceito.
+      # Por isso toda defineString do index.ts tem a sua linha aqui, SEMPRE,
+      # fora de `if` — o workflows_test.dart cobra. Variável vazia: a linha vai
+      # vazia (A2_OFFER_INGEST_URL vazia = envio ao A2 desligado) ou com o
+      # mesmo padrão do código (LOJAS_SITE_URL).
       - name: Parâmetros das funções
         if: env.TEM_CHAVE == 'sim'
         working-directory: app_loja_digital/functions
@@ -157,14 +162,11 @@ jobs:
           set -euo pipefail
           arquivo=".env.$PROJETO"
           : > "$arquivo"
-          if [ -n "$A2_OFFER_INGEST_URL" ]; then
-            printf 'A2_OFFER_INGEST_URL=%s\n' "$A2_OFFER_INGEST_URL" >> "$arquivo"
-          else
+          if [ -z "$A2_OFFER_INGEST_URL" ]; then
             echo "::warning title=Envio ao A2 desligado::A variável A2_OFFER_INGEST_URL do environment producao está vazia; as funções sobem com o envio ao A2 desligado."
           fi
-          if [ -n "$LOJAS_SITE_URL" ]; then
-            printf 'LOJAS_SITE_URL=%s\n' "$LOJAS_SITE_URL" >> "$arquivo"
-          fi
+          printf 'A2_OFFER_INGEST_URL=%s\n' "$A2_OFFER_INGEST_URL" >> "$arquivo"
+          printf 'LOJAS_SITE_URL=%s\n' "${LOJAS_SITE_URL:-https://lojas.inforizz.com}" >> "$arquivo"
 
       - name: Entrar na conta de serviço
         if: env.TEM_CHAVE == 'sim'

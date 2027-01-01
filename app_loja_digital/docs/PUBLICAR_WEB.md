@@ -341,9 +341,20 @@ As funções leem `A2_OFFER_INGEST_URL` e `LOJAS_SITE_URL` do
 **variáveis** (não secrets) do environment `producao`: Settings →
 Environments → `producao` → *Add variable*.
 
-- `A2_OFFER_INGEST_URL`: a mesma do seu `functions/.env`. **Sem ela, a tag
-  sobe as funções com o envio ao A2 desligado** (a esteira avisa).
-- `LOJAS_SITE_URL`: só se não for `https://lojas.inforizz.com` (o padrão).
+- `A2_OFFER_INGEST_URL`: a mesma do seu `functions/.env`. **Vazia ou não
+  criada, a tag publica assim mesmo, com o envio ao A2 desligado:** a
+  esteira grava a linha vazia e deixa um aviso amarelo na execução. As
+  ofertas ficam com a situação `sem_configuracao` até uma tag nova com a
+  variável preenchida.
+- `LOJAS_SITE_URL`: só se não for `https://lojas.inforizz.com`. Vazia ou não
+  criada, a esteira grava esse padrão (o mesmo do `functions/src/index.ts`).
+
+Por que a esteira grava as duas linhas sempre (L50, 01/01/2027): no deploy
+sem perguntas, o `firebase-tools` recusa parâmetro que falta no arquivo,
+mesmo com padrão no código; presente e vazio, aceita. Parâmetro novo
+(`defineString`) no `index.ts` precisa da sua linha no passo "Parâmetros das
+funções" do `servidor.yml` — o `test/esteira/workflows_test.dart` falha se
+faltar ou se o padrão da esteira for diferente do código.
 
 ### Mandar o servidor para o ar
 
