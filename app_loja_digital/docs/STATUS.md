@@ -4,10 +4,34 @@
 > o que já funciona, o que falta e o que só você (Giovanni) precisa fazer.
 > Detalhe técnico completo e checklist por fase: [ARQUITETURA_SAAS.md](ARQUITETURA_SAAS.md).
 
-**Última atualização:** 2026-12-31
+**Última atualização:** 2027-01-01
 **Fase atual:** ✅ Fase A (fundação, multi-lojas, equipe, entrega) · ✅ painel-mestre v0, avisos, atendimento v1 · ⏭️ próxima: Blaze + Mercado Pago (Fase B) e a loja-exemplo Inforizz
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
+
+### Rodada 2027-01-01 — Storage: só foto, até 5 MB, por quem tem permissão (tarefa L51, agente)
+
+- **`storage.rules` por pasta.** Antes, qualquer pessoa da equipe gravava
+  qualquer arquivo, de qualquer tamanho, em qualquer pasta da loja. Agora
+  gravar (criar ou trocar) exige `image/*` e até 5 MB, e a permissão da
+  pasta — a mesma do Firestore: `products/` → `productsCreate` ou
+  `productsEdit`; `home/` → `home`; `locations/{unidade}/` → `locations`, na
+  unidade em que trabalha (`locationIds` vazio = todas). Dono/sócio
+  (`masters`) pode nas três. Outra pasta da loja: ninguém.
+- **Apagar** segue a mesma permissão, sem olhar tipo e tamanho (a foto velha
+  de outro formato ainda sai).
+- **Não mudou:** leitura pública; caminhos antigos só de leitura; o app
+  (já manda `image/jpeg` de ~0,3 MB). Superadmin continua sem gravar foto.
+- As regras leem 2 documentos do Firestore por pedido (loja e funcionário),
+  o limite do Storage.
+- **`npm test` em `test_rules/`** sobe Firestore e Storage e roda um arquivo
+  por vez (`--test-concurrency=1`: os dois limpam o mesmo emulador). O
+  `checar.mjs` confere também a porta 9199. Teste novo:
+  `test_rules/armazenamento.test.mjs` (34 casos; 14 falham com a regra antiga).
+- **Publicar:** a esteira `servidor.yml` já publica `storage` junto com
+  funções e `firestore:rules` na tag — só com o "pode subir" do dono. Nada
+  publicado nesta rodada.
+- Portão (01/01): regras 179/179.
 
 ### Rodada 2026-12-31 — salvar produto sem perder venda nem digitação (tarefas L48 e L49, Opus)
 

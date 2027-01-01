@@ -430,7 +430,8 @@ Ver também: [MERCADO_E_PRECOS.md](MERCADO_E_PRECOS.md) e
 
 ### FASE 0 — Fundação multi-tenant (em andamento)
 - [x] `firestore.rules` multi-tenant (papéis, loja ativa, platform) + `firebase.json`
-- [x] `storage.rules` escopadas por loja (admins escrevem via cross-service rules)
+- [x] `storage.rules` escopadas por loja (admins escrevem via cross-service rules);
+      desde a L51 (01/01/2027), por pasta e permissão, só `image/*` até 5 MB
 - [x] Núcleo de tenant (`lib/core/tenant.dart`): `STORE_ID` via dart-define,
       refs centralizadas `stores/{storeId}/...`
 - [x] Escopar por loja: produtos, home/seções, aparência, pedidos, contador,
