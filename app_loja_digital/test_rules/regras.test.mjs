@@ -1159,6 +1159,7 @@ describe('história do estoque (L38)', () => {
       updateDoc(doc(db('estoque'), 'stores/lojaB/products/p1'), {
         sizes: tamanhos(7),
         mudanca: { id: 'm1', motivo: 'entrada' },
+        edicoes: ['m1'],
         updatedAt: 1,
       }),
     );

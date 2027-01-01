@@ -259,9 +259,10 @@ service cloud.firestore {
            changed().hasOnly(['images', 'thumbs', 'updatedAt'])) ||
           (hasPerm(storeId, 'productsDelete') &&
            changed().hasOnly(['deleted', 'updatedAt'])) ||
-          // `mudanca` diz ao servidor o motivo da mudança de estoque (L38).
+          // `mudanca` diz ao servidor o motivo da mudança de estoque (L38);
+          // `edicoes`, quais edições do cadastro já entraram (L48).
           (hasPerm(storeId, 'stock') &&
-           changed().hasOnly(['sizes', 'lowStockThreshold', 'updatedAt', 'mudanca']));
+           changed().hasOnly(['sizes', 'lowStockThreshold', 'updatedAt', 'mudanca', 'edicoes']));
       }
 
       // ---- História do estoque (L38) ----

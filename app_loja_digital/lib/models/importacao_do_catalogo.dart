@@ -221,11 +221,15 @@ Product aplicarImportado(ImportedProduct p, String unidade, {Product? base}) {
           name: nome,
           price: v.value.price,
           stockByLocation: {unidade: semEstoque ? 0 : v.value.stock},
-        ),
+        )..fixados.addAll([if (!semEstoque) unidade]),
       );
     } else {
       tamanho.price = v.value.price;
-      if (!semEstoque) tamanho.setStockAt(unidade, v.value.stock);
+      if (!semEstoque) {
+        tamanho
+          ..setStockAt(unidade, v.value.stock)
+          ..fixados.add(unidade);
+      }
     }
   }
 

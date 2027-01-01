@@ -25,6 +25,11 @@ class ItemSize {
   /// Quantidade por unidade física (locationId -> quantidade).
   Map<String, int> stockByLocation;
 
+  /// Unidades em que o número é uma contagem (planilha): ao salvar vale o
+  /// número, e não a diferença (ver models/juntar_tamanhos.dart). Não vai
+  /// para o banco.
+  final Set<String> fixados = {};
+
   /// Estoque total somando todas as unidades.
   int get stock => stockByLocation.values.fold(0, (a, b) => a + b);
 
@@ -43,7 +48,7 @@ class ItemSize {
       name: name,
       price: price,
       stockByLocation: Map.of(stockByLocation),
-    );
+    )..fixados.addAll(fixados);
   }
 
   Map<String, dynamic> toMap() {

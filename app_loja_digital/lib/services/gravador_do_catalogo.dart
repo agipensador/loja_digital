@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:app_loja_digital/models/importacao_do_catalogo.dart';
 import 'package:app_loja_digital/models/mudanca_de_estoque.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
+import 'package:app_loja_digital/services/catalog_import.dart'
+    show ImportedProduct;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -20,10 +23,6 @@ abstract class DestinoDoCatalogo {
 
   /// Põe o produto gravado na lista da tela.
   void mostrar(Product produto);
-
-  /// Guarda as marcas das fotos que subiram num produto que já existia (só
-  /// depois de subirem).
-  Future<void> marcarFotos(Product produto, List<String> marcas);
 }
 
 class DestinoFirestore implements DestinoDoCatalogo {
@@ -33,19 +32,22 @@ class DestinoFirestore implements DestinoDoCatalogo {
 
   @override
   Future<void> criar(Product produto) =>
-      produto.criarDeUmaVez(motivo: MotivoDeEstoque.importacao);
-
-  @override
-  Future<void> atualizar(Product produto) =>
       produto.save(motivo: MotivoDeEstoque.importacao);
 
   @override
-  void mostrar(Product produto) => produtos.update(produto);
+  Future<void> atualizar(Product produto) async {
+    try {
+      await produto.save(motivo: MotivoDeEstoque.importacao);
+    } on FalhaAoSalvar catch (e) {
+      // Outra pessoa apagou o produto ou a variante: a lista do app está
+      // velha, e "Tentar os que faltaram" planeja em cima dela.
+      if (e.causa is RecusaDoEstoque) await produtos.reler(produto.id!);
+      rethrow;
+    }
+  }
 
   @override
-  Future<void> marcarFotos(Product produto, List<String> marcas) => produto
-      .firestoreRef
-      .update({'fotosImportadas': FieldValue.arrayUnion(marcas)});
+  void mostrar(Product produto) => produtos.update(produto);
 }
 
 /// Produto que não gravou, com o motivo em português.
@@ -75,6 +77,12 @@ class FotoParaGravar {
 
 /// Frase para quem importa, a partir do erro do Firebase.
 String motivoDoErro(Object erro) {
+  if (erro is FalhaAoSalvar) {
+    final causa = erro.causa;
+    if (causa is RecusaDoEstoque) return causa.mensagem;
+    if (causa is TimeoutException) return 'o servidor não respondeu';
+    return motivoDoErro(causa);
+  }
   if (erro is FirebaseException) {
     switch (erro.code) {
       case 'permission-denied':
@@ -108,6 +116,11 @@ class GravadorDoCatalogo {
   /// `key` do produto da planilha → fotos de "Juntar fotos".
   final Map<String, List<FotoParaGravar>> fotosPorProduto;
 
+  /// O que não gravou. "Tentar os que faltaram" usa o mesmo objeto: se a
+  /// tentativa de antes entrou sem avisar, não repete o produto, e a foto
+  /// que já subiu não sobe de novo (L49).
+  final Map<ImportedProduct, _Montado> _faltaram = Map.identity();
+
   Future<ResultadoDaGravacao> gravar(
     List<ItemDaImportacao> itens, {
     void Function(int feitos)? progresso,
@@ -117,32 +130,14 @@ class GravadorDoCatalogo {
     var feitos = 0;
     for (final item in itens) {
       if (parar?.call() ?? false) break;
-      final produto = aplicarImportado(
-        item.importado,
-        unidade,
-        base: item.existente,
-      );
-      final marcas = <String>[];
-      final fotos = [
-        for (final f in item.importado.photos)
-          FotoParaGravar(f.bytes, f.mimeType, 'foto_da_linha_${f.line}'),
-        ...?fotosPorProduto[item.importado.key],
-      ];
-      for (final f in fotos) {
-        final bytes = f.bytes;
-        final marca = marcaDaFoto(bytes);
-        if (produto.fotosImportadas.contains(marca) || marcas.contains(marca)) {
-          continue;
-        }
-        marcas.add(marca);
-        produto.newImages.add(
-          XFile.fromData(bytes, mimeType: f.tipo, name: f.nome),
-        );
-      }
+      final deAntes = _faltaram.remove(item.importado);
+      final montado =
+          deAntes != null && identical(deAntes.existente, item.existente)
+              ? deAntes
+              : _montar(item);
+      final produto = montado.produto;
       try {
         if (item.existente == null) {
-          // As marcas vão no mesmo write que cria o produto.
-          produto.fotosImportadas.addAll(marcas);
           await destino.criar(produto);
           resultado.novos++;
         } else {
@@ -150,19 +145,10 @@ class GravadorDoCatalogo {
           resultado.atualizados++;
         }
         destino.mostrar(produto);
-        if (item.existente != null && marcas.isNotEmpty) {
-          try {
-            await destino.marcarFotos(produto, marcas);
-            produto.fotosImportadas.addAll(marcas);
-          } catch (_) {
-            // Sem a marca, importar de novo pode repetir a foto; o produto
-            // em si gravou.
-          }
-        }
       } catch (e) {
-        // Não mostra: na lista fica a versão de antes. Se a atualização caiu
-        // depois de gravar os campos (na foto), o banco já tem os novos até
-        // "Tentar os que faltaram" completar.
+        // Não mostra: na lista fica a versão de antes. As fotos sobem antes
+        // de o documento ser gravado: não fica produto pela metade.
+        _faltaram[item.importado] = montado;
         resultado.falhas.add(FalhaDaGravacao(item, motivoDoErro(e)));
       }
       feitos++;
@@ -170,4 +156,36 @@ class GravadorDoCatalogo {
     }
     return resultado;
   }
+
+  _Montado _montar(ItemDaImportacao item) {
+    final produto = aplicarImportado(
+      item.importado,
+      unidade,
+      base: item.existente,
+    );
+    final fotos = [
+      for (final f in item.importado.photos)
+        FotoParaGravar(f.bytes, f.mimeType, 'foto_da_linha_${f.line}'),
+      ...?fotosPorProduto[item.importado.key],
+    ];
+    for (final f in fotos) {
+      final bytes = f.bytes;
+      final marca = marcaDaFoto(bytes);
+      if (produto.fotosImportadas.contains(marca)) continue;
+      // A marca vai na mesma gravação que a foto: uma nunca fica sem a outra.
+      produto.fotosImportadas.add(marca);
+      produto.newImages.add(
+        XFile.fromData(bytes, mimeType: f.tipo, name: f.nome),
+      );
+    }
+    return _Montado(item.existente, produto);
+  }
+}
+
+/// Um produto pronto para gravar.
+class _Montado {
+  const _Montado(this.existente, this.produto);
+
+  final Product? existente;
+  final Product produto;
 }

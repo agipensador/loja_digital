@@ -102,6 +102,25 @@ class ProductManager extends ChangeNotifier {
   /// Força uma atualização (ex.: puxar para atualizar, volta do background).
   Future<void> refresh() => _loadAllProducts();
 
+  /// Lê do servidor um produto só. Serve quando a gravação mostrou que a
+  /// lista está velha: o [refresh] só pede o que é mais novo que o cache, e
+  /// pode não trazer este.
+  Future<void> reler(String id) async {
+    try {
+      final d = await Tenant.col('products')
+          .doc(id)
+          .get(const GetOptions(source: Source.server));
+      if (d.exists) {
+        update(Product.fromDocument(d));
+      } else {
+        _allProducts.removeWhere((p) => p.id == id);
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('Não deu para reler o produto: $e');
+    }
+  }
+
   Product? findProductById(String id) {
     try {
       return _allProducts.firstWhere((p) => p.id == id);
