@@ -352,6 +352,131 @@ void _servidor() {
       expect('${passo['run']}', contains('::warning'));
     });
 
+    group('L50: parâmetro ausente trava o deploy', () {
+      // No deploy sem perguntas, o firebase-tools recusa parâmetro que não
+      // está no .env, mesmo com padrão no código; presente e vazio, aceita.
+      // Então cada defineString tem a sua linha no arquivo, sempre.
+      final indexTs = File('functions/src/index.ts');
+      late Map passo;
+      late Map<String, String> parametros;
+
+      setUpAll(() {
+        passo = _passos(
+          jobs['publicar'],
+        ).firstWhere((p) => '${p['run']}'.contains(r'.env.$PROJETO'));
+        parametros = _parametrosDoCodigo(indexTs.readAsStringSync());
+      });
+
+      test(
+        'o index.ts de hoje tem os dois parâmetros que a esteira conhece',
+        () {
+          // Se a leitura do index.ts quebrar, os testes abaixo passariam vazios.
+          expect(parametros, {
+            'A2_OFFER_INGEST_URL': '',
+            'LOJAS_SITE_URL': 'https://lojas.inforizz.com',
+          });
+        },
+      );
+
+      test('toda defineString tem a sua linha, fora de if, com o padrão do '
+          'código, vinda da sua var', () {
+        expect(_problemasDosParametros(parametros, '${passo['run']}'), isEmpty);
+        for (final nome in parametros.keys) {
+          expect(
+            '${passo['env'][nome]}',
+            '\${{ vars.$nome }}',
+            reason: '$nome vem da variável do environment',
+          );
+        }
+      });
+
+      test('A2 vazia: o aviso continua, a linha vai vazia', () {
+        final fora = _linhasForaDeIf('${passo['run']}');
+        expect(fora, contains(startsWith("printf 'A2_OFFER_INGEST_URL=%s")));
+        expect('${passo['run']}', contains('-z "\$A2_OFFER_INGEST_URL"'));
+      });
+
+      group('o conferidor acusa', () {
+        const bom =
+            "printf 'A2_OFFER_INGEST_URL=%s\\n' \"\$A2_OFFER_INGEST_URL\" >> f\n"
+            "printf 'LOJAS_SITE_URL=%s\\n' "
+            "\"\${LOJAS_SITE_URL:-https://lojas.inforizz.com}\" >> f\n";
+        const doisDoCodigo = {
+          'A2_OFFER_INGEST_URL': '',
+          'LOJAS_SITE_URL': 'https://lojas.inforizz.com',
+        };
+
+        test('nada no script certo', () {
+          expect(_problemasDosParametros(doisDoCodigo, bom), isEmpty);
+        });
+
+        test('a linha condicional de antes (só grava se tiver valor)', () {
+          const antigo =
+              'if [ -n "\$A2_OFFER_INGEST_URL" ]; then\n'
+              "  printf 'A2_OFFER_INGEST_URL=%s\\n' \"\$A2_OFFER_INGEST_URL\" >> f\n"
+              'else\n'
+              '  echo "::warning::vazia"\n'
+              'fi\n'
+              'if [ -n "\$LOJAS_SITE_URL" ]; then\n'
+              "  printf 'LOJAS_SITE_URL=%s\\n' \"\$LOJAS_SITE_URL\" >> f\n"
+              'fi\n';
+          expect(_problemasDosParametros(doisDoCodigo, antigo), hasLength(2));
+        });
+
+        test('condicional em uma linha só (&&)', () {
+          const curto =
+              "printf 'A2_OFFER_INGEST_URL=%s\\n' \"\$A2_OFFER_INGEST_URL\" >> f\n"
+              '[ -n "\$LOJAS_SITE_URL" ] && '
+              "printf 'LOJAS_SITE_URL=%s\\n' \"\$LOJAS_SITE_URL\" >> f\n";
+          expect(_problemasDosParametros(doisDoCodigo, curto), hasLength(1));
+        });
+
+        test('defineString nova no index.ts sem linha na esteira', () {
+          final tres = {...doisDoCodigo, 'NOVO_PARAM': 'x'};
+          expect(_problemasDosParametros(tres, bom), [contains('NOVO_PARAM')]);
+        });
+
+        test('padrão do site diferente do index.ts', () {
+          final outroSite = {
+            ...doisDoCodigo,
+            'LOJAS_SITE_URL': 'https://outro.inforizz.com',
+          };
+          expect(_problemasDosParametros(outroSite, bom), [
+            contains('LOJAS_SITE_URL'),
+          ]);
+        });
+
+        test('padrão inventado para parâmetro que no código é vazio', () {
+          const inventado =
+              "printf 'A2_OFFER_INGEST_URL=%s\\n' "
+              "\"\${A2_OFFER_INGEST_URL:-https://x}\" >> f\n"
+              "printf 'LOJAS_SITE_URL=%s\\n' "
+              "\"\${LOJAS_SITE_URL:-https://lojas.inforizz.com}\" >> f\n";
+          expect(_problemasDosParametros(doisDoCodigo, inventado), [
+            contains('A2_OFFER_INGEST_URL'),
+          ]);
+        });
+
+        test('leitura do index.ts com aspas duplas e várias linhas', () {
+          const ts = '''
+const A = defineString("PARAM_A", {
+  default: "",
+});
+const B = defineString('PARAM_B', { description: 'sem padrão' });
+const C = defineString('PARAM_C', {
+  default: 'https://c.example',
+  description: 'com padrão',
+});
+''';
+          expect(_parametrosDoCodigo(ts), {
+            'PARAM_A': '',
+            'PARAM_B': '',
+            'PARAM_C': 'https://c.example',
+          });
+        });
+      });
+    });
+
     test('nenhum script monta texto do GitHub dentro do comando', () {
       for (final nome in jobs.keys) {
         for (final comando in _comandos(jobs[nome])) {
@@ -360,6 +485,63 @@ void _servidor() {
       }
     });
   });
+}
+
+/// Nome → padrão de cada `defineString` do index.ts (sem `default`: '').
+Map<String, String> _parametrosDoCodigo(String ts) {
+  final chamada = RegExp(
+    r'''defineString\(\s*['"](\w+)['"]\s*,\s*\{([^}]*)\}''',
+  );
+  final padrao = RegExp(r'''default:\s*(['"])(.*?)\1''');
+  return {
+    for (final m in chamada.allMatches(ts))
+      m.group(1)!: padrao.firstMatch(m.group(2)!)?.group(2) ?? '',
+  };
+}
+
+/// Linhas do script (aparadas) que não estão dentro de um `if … fi`.
+List<String> _linhasForaDeIf(String script) {
+  var nivel = 0;
+  final fora = <String>[];
+  for (final bruta in script.split('\n')) {
+    final linha = bruta.trim();
+    if (RegExp(r'^if\b').hasMatch(linha)) {
+      nivel++;
+    } else if (RegExp(r'^fi\b').hasMatch(linha)) {
+      nivel--;
+    } else if (nivel == 0) {
+      fora.add(linha);
+    }
+  }
+  return fora;
+}
+
+/// O que falta para cada parâmetro ir sempre ao `.env`: uma linha
+/// incondicional `printf 'NOME=%s\n'` com o valor da variável e, quando o
+/// código tem padrão, o mesmo padrão (`${NOME:-padrão}`). Vazio = tudo certo.
+List<String> _problemasDosParametros(
+  Map<String, String> parametros,
+  String script,
+) {
+  final fora = _linhasForaDeIf(script);
+  final problemas = <String>[];
+  for (final MapEntry(key: nome, value: padrao) in parametros.entries) {
+    final linhas = fora.where((l) => l.startsWith("printf '$nome=%s"));
+    if (linhas.length != 1) {
+      problemas.add('$nome: ${linhas.length} linhas incondicionais (quero 1)');
+      continue;
+    }
+    final linha = linhas.single;
+    if (linha.contains('&&') || linha.contains('||')) {
+      problemas.add('$nome: linha condicional ($linha)');
+      continue;
+    }
+    final valor = padrao.isEmpty ? '"\$$nome"' : '"\${$nome:-$padrao}"';
+    if (!linha.contains(valor)) {
+      problemas.add('$nome: esperava $valor em "$linha"');
+    }
+  }
+  return problemas;
 }
 
 List<Map> _passos(dynamic job) => (job['steps'] as List).cast<Map>();
