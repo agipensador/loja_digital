@@ -467,11 +467,13 @@ const C = defineString('PARAM_C', {
   default: 'https://c.example',
   description: 'com padrão',
 });
+const D = defineString('PARAM_D');
 ''';
           expect(_parametrosDoCodigo(ts), {
             'PARAM_A': '',
             'PARAM_B': '',
             'PARAM_C': 'https://c.example',
+            'PARAM_D': '',
           });
         });
       });
@@ -488,14 +490,15 @@ const C = defineString('PARAM_C', {
 }
 
 /// Nome → padrão de cada `defineString` do index.ts (sem `default`: '').
+/// As opções são opcionais: `defineString('X')` também conta.
 Map<String, String> _parametrosDoCodigo(String ts) {
   final chamada = RegExp(
-    r'''defineString\(\s*['"](\w+)['"]\s*,\s*\{([^}]*)\}''',
+    r'''defineString\(\s*['"](\w+)['"]\s*(?:,\s*\{([^}]*)\})?''',
   );
   final padrao = RegExp(r'''default:\s*(['"])(.*?)\1''');
   return {
     for (final m in chamada.allMatches(ts))
-      m.group(1)!: padrao.firstMatch(m.group(2)!)?.group(2) ?? '',
+      m.group(1)!: padrao.firstMatch(m.group(2) ?? '')?.group(2) ?? '',
   };
 }
 
