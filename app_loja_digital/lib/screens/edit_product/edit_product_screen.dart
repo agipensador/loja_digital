@@ -3,17 +3,26 @@ import 'package:app_loja_digital/models/supplier.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/models/importacao_do_catalogo.dart';
+import 'package:app_loja_digital/models/mudanca_de_estoque.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:app_loja_digital/screens/edit_product/components/images_form.dart';
 import 'package:app_loja_digital/screens/edit_product/components/sizes_form.dart';
+import 'package:app_loja_digital/services/banco_do_produto.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 class EditProductScreen extends StatefulWidget {
-  const EditProductScreen(this.editingProduct, {super.key});
+  const EditProductScreen(
+    this.editingProduct, {
+    super.key,
+    this.banco = const BancoDoProdutoFirestore(),
+  });
 
   final Product? editingProduct;
+
+  /// Onde grava (o teste passa um falso).
+  final BancoDoProduto banco;
 
   @override
   State<EditProductScreen> createState() => _EditProductScreenState();
@@ -23,6 +32,9 @@ class _EditProductScreenState extends State<EditProductScreen> {
   final _formKey = GlobalKey<FormState>();
 
   late final bool editing = widget.editingProduct != null;
+
+  /// Por que não salvou, na frase para a pessoa.
+  String? _erro;
 
   late Product product =
       widget.editingProduct != null
@@ -290,6 +302,18 @@ class _EditProductScreenState extends State<EditProductScreen> {
                   const SizedBox(height: 16),
                   SizesForm(product),
                   const SizedBox(height: 20),
+                  if (_erro != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _erro!,
+                          key: const ValueKey('erro_ao_salvar'),
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
+                    ),
                   SizedBox(
                     height: 44,
                     child: ChangeNotifierProvider.value(
@@ -297,6 +321,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
                       child: Consumer<Product>(
                         builder: (_, product, __) {
                           return ElevatedButton(
+                            key: const ValueKey('salvar_produto'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryColor,
                               foregroundColor: Colors.white,
@@ -335,10 +360,33 @@ class _EditProductScreenState extends State<EditProductScreen> {
       _formKey.currentState!.save();
 
       final wasOutOfStock = widget.editingProduct?.isOutOfStock ?? false;
-      await product.save();
-
+      final produtos = context.read<ProductManager>();
+      final avisos = ScaffoldMessenger.of(context);
+      setState(() => _erro = null);
+      try {
+        await product.save(banco: widget.banco);
+      } on FalhaAoSalvar catch (e) {
+        if (mounted) setState(() => _erro = e.mensagem);
+        // Apagado por outra pessoa: a lista do app está velha, e abrir o
+        // produto de novo mostraria o mesmo.
+        if (e.causa is RecusaDoEstoque && product.id != null) {
+          await produtos.reler(product.id!);
+        }
+        return;
+      }
+      produtos.update(product);
+      if (product.avisosDeEstoque.isNotEmpty) {
+        avisos.showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 8),
+            content: Text(
+              'O estoque mudou enquanto você editava. Somamos a sua mudança '
+              'e ficou assim: ${product.avisosDeEstoque.join(', ')}.',
+            ),
+          ),
+        );
+      }
       if (!mounted) return;
-      context.read<ProductManager>().update(product);
       // Sugere avisar os clientes: produto novo ou de volta ao estoque.
       if (!editing) {
         await NotifyPrompt.ask(

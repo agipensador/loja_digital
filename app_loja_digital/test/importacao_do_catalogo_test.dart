@@ -38,7 +38,6 @@ Product produto(
 class DestinoFalso implements DestinoDoCatalogo {
   final salvos = <Product>[];
   final mostrados = <Product>[];
-  final marcados = <String, List<String>>{};
 
   /// Nomes que falham ao gravar.
   final falhar = <String>{};
@@ -65,11 +64,6 @@ class DestinoFalso implements DestinoDoCatalogo {
 
   @override
   void mostrar(Product p) => mostrados.add(p);
-
-  @override
-  Future<void> marcarFotos(Product p, List<String> marcas) async {
-    marcados[p.id!] = marcas;
-  }
 }
 
 void main() {
@@ -439,7 +433,6 @@ void main() {
         final salvo = destino.salvos.single;
         expect(salvo.newImages.whereType<XFile>(), hasLength(2));
         // Produto novo: as marcas vão no mesmo write que o cria.
-        expect(destino.marcados, isEmpty);
         expect(salvo.fotosImportadas, hasLength(2));
 
         // De novo, com o produto já marcado: nenhuma foto nova.
@@ -637,34 +630,39 @@ void main() {
       expect(marcaDaFoto(Uint8List(0)), '811c9dc5050c5d1f-0');
     });
 
-    test(
-      'foto nova num produto que já existe: marca depois de subir',
-      () async {
-        final antes = produto(
-          '5',
-          'Linha',
-          tamanhos: [ItemSize(name: 'Único', price: 5)],
-        );
-        final itens = ler('nome;preco\nLinha;5,00\n');
-        final destino = DestinoFalso();
-        await GravadorDoCatalogo(
-          destino,
-          unidade: 'principal',
-          fotosPorProduto: {
-            itens.single.key: [
-              FotoParaGravar(
-                Uint8List.fromList([7, 7, 7]),
-                'image/jpeg',
-                'linha.jpg',
-              ),
-            ],
-          },
-        ).gravar(
-          planejarImportacao(importados: itens, existentes: [antes]).aGravar,
-        );
-        expect(destino.marcados['5'], hasLength(1));
-        expect(destino.mostrados.single.fotosImportadas, hasLength(1));
-      },
-    );
+    test('foto nova num produto que já existe: a marca vai junto, e tentar de '
+        'novo não repete a foto', () async {
+      final antes = produto(
+        '5',
+        'Linha',
+        tamanhos: [ItemSize(name: 'Único', price: 5)],
+      );
+      final itens = ler('nome;preco\nLinha;5,00\n');
+      final destino = DestinoFalso()..falhar.add('Linha');
+      final gravador = GravadorDoCatalogo(
+        destino,
+        unidade: 'principal',
+        fotosPorProduto: {
+          itens.single.key: [
+            FotoParaGravar(
+              Uint8List.fromList([7, 7, 7]),
+              'image/jpeg',
+              'linha.jpg',
+            ),
+          ],
+        },
+      );
+      Future<void> gravar() => gravador.gravar(
+        planejarImportacao(importados: itens, existentes: [antes]).aGravar,
+      );
+      await gravar();
+      expect(destino.mostrados, isEmpty);
+      expect(antes.fotosImportadas, isEmpty);
+      destino.falhar.clear();
+      await gravar();
+      final salvo = destino.salvos.single;
+      expect(salvo.fotosImportadas, hasLength(1));
+      expect(salvo.newImages.whereType<XFile>(), hasLength(1));
+    });
   });
 }

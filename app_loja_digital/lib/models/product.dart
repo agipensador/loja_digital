@@ -1,12 +1,92 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:image_picker/image_picker.dart';
 
 import 'package:app_loja_digital/core/tenant.dart';
 import 'package:app_loja_digital/services/image_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:app_loja_digital/models/item_size.dart';
+import 'package:app_loja_digital/models/juntar_tamanhos.dart';
 import 'package:app_loja_digital/models/mudanca_de_estoque.dart';
+import 'package:app_loja_digital/services/banco_do_produto.dart';
 import 'package:flutter/material.dart';
+
+/// Outra pessoa excluiu o produto durante a edição.
+const produtoExcluido = RecusaDoEstoque(
+  'Este produto foi excluído por outra pessoa. Nada foi salvo.',
+);
+
+/// Por que [Product.save] não terminou, com a frase para a tela.
+class FalhaAoSalvar implements Exception {
+  const FalhaAoSalvar(this.causa, {this.naFoto = false});
+  final Object causa;
+  final bool naFoto;
+
+  static const _semRede = {
+    'unavailable',
+    'deadline-exceeded',
+    'retry-limit-exceeded',
+    'network-request-failed',
+  };
+
+  String get mensagem {
+    final c = causa;
+    if (c is RecusaDoEstoque) return c.mensagem;
+    final codigo = c is FirebaseException ? c.code : '';
+    if (codigo == 'permission-denied' || codigo == 'unauthorized') {
+      return 'Você não tem permissão para salvar este produto.';
+    }
+    if (codigo == 'quota-exceeded') {
+      return 'O espaço de fotos da loja acabou. O produto não foi salvo.';
+    }
+    if (naFoto) {
+      return 'A foto não subiu e o produto não foi salvo. O que você '
+          'preencheu continua aqui: confira a internet e toque em Salvar '
+          'de novo.';
+    }
+    if (c is TimeoutException) {
+      return 'O servidor não respondeu. O que você preencheu continua aqui: '
+          'toque em Salvar de novo. Se já tiver gravado, não repete.';
+    }
+    if (_semRede.contains(codigo)) {
+      return 'Sem conexão. O produto não foi salvo, e o que você preencheu '
+          'continua aqui. Tente de novo.';
+    }
+    return 'Não deu para salvar agora. O que você preencheu continua aqui; '
+        'tente de novo.';
+  }
+
+  @override
+  String toString() => 'FalhaAoSalvar($causa)';
+}
+
+/// O que foi mandado ao banco numa tentativa de salvar.
+class _Envio {
+  _Envio({required this.dados, required Map<ItemSize, ItemSize> tamanhos})
+    : tamanhos = Map.identity()..addAll(tamanhos);
+
+  final Map<String, dynamic> dados;
+
+  /// Tamanho da tela → como ele estava quando foi mandado.
+  final Map<ItemSize, ItemSize> tamanhos;
+
+  /// O que avisar se foi este que entrou.
+  List<String> avisos = [];
+
+  String get id => (dados['mudanca'] as Map)['id'] as String;
+
+  List<Map<String, dynamic>> exportar() => [
+    for (final s in tamanhos.values) s.toMap(),
+  ];
+
+  bool igualA(_Envio outro) {
+    String texto(_Envio e) =>
+        jsonEncode({...e.dados, 'mudanca': null, 'sizes': e.exportar()});
+    return texto(this) == texto(outro);
+  }
+}
 
 class Product extends ChangeNotifier {
   Product({
@@ -35,7 +115,10 @@ class Product extends ChangeNotifier {
 
   Product.fromDocument(DocumentSnapshot<Map<String, dynamic>> document) {
     id = document.id;
-    final data = document.data()!;
+    _lerDados(document.data()!);
+  }
+
+  void _lerDados(Map<String, dynamic> data) {
     name = (data['name'] ?? '') as String;
     description = (data['description'] ?? '') as String;
     category = (data['category'] ?? 'Outros') as String;
@@ -53,18 +136,16 @@ class Product extends ChangeNotifier {
     images = List<String>.from(data['images'] as List<dynamic>? ?? []);
     thumbs = List<String>.from(data['thumbs'] as List<dynamic>? ?? []);
     updatedAt = data['updatedAt'] as Timestamp?;
-    sizes =
-        (data['sizes'] as List<dynamic>? ?? [])
-            .map((s) => ItemSize.fromMap(s as Map<String, dynamic>))
-            .toList();
+    sizes = _tamanhosDe(data);
   }
 
-  FirebaseStorage get storage => FirebaseStorage.instance;
+  static List<ItemSize> _tamanhosDe(Map<String, dynamic> data) => [
+    for (final s in data['sizes'] as List<dynamic>? ?? const <dynamic>[])
+      ItemSize.fromMap(Map<String, dynamic>.from(s as Map)),
+  ];
 
   DocumentReference<Map<String, dynamic>> get firestoreRef =>
       Tenant.col('products').doc(id);
-
-  Reference get storageRef => Tenant.storageFolder('products').child(id!);
 
   String? id;
   late String name;
@@ -210,7 +291,7 @@ class Product extends ChangeNotifier {
     return sizes.map((size) => size.toMap()).toList();
   }
 
-  /// Campos gravados pelo [save] e pelo [criarDeUmaVez] (sem as fotos).
+  /// Campos gravados pelo [save] (sem as fotos e a hora).
   /// `mudanca` diz ao servidor por que o estoque mudou (L38/L39): produto
   /// novo é entrada, editar é correção, e a importação diz `importacao`.
   Map<String, dynamic> _dados(MotivoDeEstoque motivo) => {
@@ -228,47 +309,187 @@ class Product extends ChangeNotifier {
     'fotosImportadas': fotosImportadas,
     'sizes': exportSizeList(),
     'deleted': deleted,
-    'updatedAt': FieldValue.serverTimestamp(),
   };
 
-  Future<void> save({MotivoDeEstoque? motivo}) async {
+  // ---- Salvar (L48 e L49) ----
+
+  /// Como cada tamanho de [sizes] estava quando a edição abriu, e a lista
+  /// inteira (para saber o que foi tirado). Preenchidos pelo [clone].
+  Map<ItemSize, ItemSize> _origemDoTamanho = Map.identity();
+  List<ItemSize> _tamanhosDeOrigem = [];
+
+  /// Os campos como estavam quando a edição abriu: só o que mudou é gravado,
+  /// para não desfazer o que outra pessoa gravou no meio.
+  Map<String, dynamic>? _dadosDeOrigem;
+
+  /// Id reservado para o produto novo. Tentar de novo usa o mesmo: não
+  /// repete o produto.
+  String? _idReservado;
+
+  /// Fotos que já subiram numa tentativa que não terminou.
+  final Map<XFile, UploadedImage> _fotosProntas = Map.identity();
+
+  /// Tudo que foi mandado e ainda não teve "gravou" como resposta, e a
+  /// gravação que passou do tempo.
+  final List<_Envio> _envios = [];
+  Future<Map<String, dynamic>>? _semResposta;
+
+  /// Estoques que ficaram diferentes do digitado na última vez que salvou.
+  List<String> avisosDeEstoque = [];
+
+  /// No documento: ids das últimas edições do cadastro. É por ele que uma
+  /// tentativa repetida descobre que a de antes entrou. Não serve olhar
+  /// `mudanca`: uma venda no meio troca o id dela.
+  static const String campoEdicoes = 'edicoes';
+  static const int edicoesGuardadas = 10;
+
+  static const Duration limiteDaGravacao = Duration(seconds: 20);
+  static const Duration limiteDaFoto = Duration(seconds: 90);
+
+  /// Salva o produto, novo ou editado. As fotos sobem antes, e o documento é
+  /// gravado de uma vez, numa transação que junta a edição com o que está no
+  /// banco. Falhou: lança [FalhaAoSalvar] e dá para chamar de novo.
+  Future<void> save({
+    MotivoDeEstoque? motivo,
+    BancoDoProduto banco = const BancoDoProdutoFirestore(),
+  }) async {
     loading = true;
-    final data = _dados(
-      motivo ??
-          (id == null ? MotivoDeEstoque.entrada : MotivoDeEstoque.correcao),
+    try {
+      await _salvar(
+        motivo ??
+            (id == null ? MotivoDeEstoque.entrada : MotivoDeEstoque.correcao),
+        banco,
+      );
+    } on FalhaAoSalvar {
+      rethrow;
+    } catch (e) {
+      throw FalhaAoSalvar(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  Future<void> _salvar(MotivoDeEstoque motivo, BancoDoProduto banco) async {
+    final alvo = id ?? (_idReservado ??= banco.novoId());
+    final fotosDeAntes = [...images, ...thumbs];
+
+    final (fotos, miniaturas) = await _subirFotos(alvo, banco);
+    final dados = {..._dados(motivo), 'images': fotos, 'thumbs': miniaturas};
+    final envio = _Envio(
+      dados: dados,
+      tamanhos: {for (final s in sizes) s: s.clone()},
     );
 
-    if (id == null) {
-      final doc = await Tenant.col('products').add(data);
-      id = doc.id;
-    } else {
-      await firestoreRef.update(data);
+    await _esperarASemResposta();
+    _envios.add(envio);
+    final gravacao = banco.gravar(alvo, (atual) => _montar(atual, envio));
+    final Map<String, dynamic> feito;
+    try {
+      feito = await gravacao.timeout(limiteDaGravacao);
+    } on TimeoutException {
+      _semResposta = gravacao..ignore();
+      rethrow;
     }
 
-    final (updatedImages, updatedThumbs) = await _subirFotos(storageRef);
+    id = alvo;
+    _lerDados(feito);
+    _envios.clear();
+    _guardarOrigem();
 
-    // Remove do Storage as fotos descartadas (e suas miniaturas).
-    for (var i = 0; i < images.length; i++) {
-      if (newImages.contains(images[i])) continue;
-      await ImageService.delete(images[i]);
-      final thumb = thumbAt(i);
-      if (thumb != null && thumb != images[i]) await ImageService.delete(thumb);
+    // Só depois de gravar: apaga do Storage o que saiu do produto.
+    final sobras = <String>{
+      ...fotosDeAntes,
+      for (final f in _fotosProntas.values) ...[f.url, f.thumbUrl],
+    }..removeAll([...images, ...thumbs]);
+    _fotosProntas.clear();
+    for (final url in sobras) {
+      try {
+        await banco.apagarFoto(url).timeout(limiteDaGravacao);
+      } catch (e) {
+        debugPrint('Foto antiga não saiu do Storage: $e');
+      }
+    }
+  }
+
+  /// A gravação que estourou o tempo ainda pode entrar. Espera ela terminar
+  /// antes de mandar outra; se entrou, o [_montar] reconhece.
+  Future<void> _esperarASemResposta() async {
+    final pendente = _semResposta;
+    if (pendente == null) return;
+    try {
+      await pendente.timeout(limiteDaGravacao);
+    } on TimeoutException {
+      rethrow;
+    } catch (_) {
+      // Não gravou, ou disse que não: o documento é que responde.
+    }
+    _semResposta = null;
+  }
+
+  void _usarComoOrigem(_Envio envio) {
+    _origemDoTamanho = Map.identity()..addAll(envio.tamanhos);
+    _tamanhosDeOrigem = envio.tamanhos.values.toList();
+    _dadosDeOrigem = envio.dados;
+  }
+
+  Map<String, dynamic>? _montar(Map<String, dynamic>? atual, _Envio envio) {
+    avisosDeEstoque = envio.avisos = [];
+    if (atual == null) {
+      if (id != null) throw produtoExcluido;
+      return {
+        ...envio.dados,
+        'sizes': envio.exportar(),
+        campoEdicoes: [envio.id],
+      };
+    }
+    if (atual['deleted'] == true) throw produtoExcluido;
+
+    // Alguma tentativa nossa já entrou, mesmo tendo dito que falhou? Então a
+    // diferença é contra o que ela mandou, e não contra o começo da edição.
+    final edicoes = List<String>.from(
+      atual[campoEdicoes] as List<dynamic>? ?? const <dynamic>[],
+    );
+    final entrou =
+        _envios.where((e) => edicoes.contains(e.id)).toList()..sort(
+          (a, b) => edicoes.indexOf(a.id).compareTo(edicoes.indexOf(b.id)),
+        );
+    if (entrou.isNotEmpty) {
+      if (entrou.last.igualA(envio)) {
+        avisosDeEstoque = entrou.last.avisos;
+        return null;
+      }
+      _usarComoOrigem(entrou.last);
     }
 
-    await firestoreRef.update({
-      'images': updatedImages,
-      'thumbs': updatedThumbs,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-    images = updatedImages;
-    thumbs = updatedThumbs;
-
-    loading = false;
+    final juntos = juntarTamanhos(
+      editados: [
+        for (final e in envio.tamanhos.entries)
+          TamanhoEditado(e.value, _origemDoTamanho[e.key]),
+      ],
+      origens: _tamanhosDeOrigem,
+      doBanco: _tamanhosDe(atual),
+    );
+    avisosDeEstoque = envio.avisos = juntos.avisos;
+    final origem = _dadosDeOrigem;
+    return {
+      for (final c in envio.dados.entries)
+        if (origem == null || jsonEncode(origem[c.key]) != jsonEncode(c.value))
+          c.key: c.value,
+      'mudanca': envio.dados['mudanca'],
+      campoEdicoes: [
+        ...edicoes.skip(max(0, edicoes.length - edicoesGuardadas + 1)),
+        envio.id,
+      ],
+      'sizes': [for (final s in juntos.tamanhos) s.toMap()],
+    };
   }
 
   /// Fotos novas são comprimidas no aparelho (versão grande + miniatura);
   /// URLs mantidas ou links externos (ex.: Shopee) seguem como estão.
-  Future<(List<String>, List<String>)> _subirFotos(Reference pasta) async {
+  Future<(List<String>, List<String>)> _subirFotos(
+    String productId,
+    BancoDoProduto banco,
+  ) async {
     final List<String> updatedImages = [];
     final List<String> updatedThumbs = [];
     for (final newImage in newImages) {
@@ -277,7 +498,15 @@ class Product extends ChangeNotifier {
         updatedImages.add(newImage);
         updatedThumbs.add(old >= 0 ? (thumbAt(old) ?? newImage) : newImage);
       } else if (newImage is XFile) {
-        final uploaded = await ImageService.upload(pasta, newImage);
+        final UploadedImage uploaded;
+        try {
+          uploaded =
+              _fotosProntas[newImage] ??= await banco
+                  .subirFoto(productId, newImage)
+                  .timeout(limiteDaFoto);
+        } catch (e) {
+          throw FalhaAoSalvar(e, naFoto: true);
+        }
         updatedImages.add(uploaded.url);
         updatedThumbs.add(uploaded.thumbUrl);
       }
@@ -285,21 +514,15 @@ class Product extends ChangeNotifier {
     return (updatedImages, updatedThumbs);
   }
 
-  /// Produto novo num write só (L37, importação): o id nasce antes, as fotos
-  /// sobem e só então o documento é criado, já com elas. Se cair no meio,
-  /// não fica produto pela metade (e quem só pode cadastrar não precisaria
-  /// editar para completar). O [id] só é preenchido depois de gravar.
-  Future<void> criarDeUmaVez({
-    MotivoDeEstoque motivo = MotivoDeEstoque.entrada,
-  }) async {
-    final ref = Tenant.col('products').doc();
-    final (fotos, miniaturas) = await _subirFotos(
-      Tenant.storageFolder('products').child(ref.id),
-    );
-    await ref.set({..._dados(motivo), 'images': fotos, 'thumbs': miniaturas});
-    id = ref.id;
-    images = fotos;
-    thumbs = miniaturas;
+  void _guardarOrigem() {
+    _origemDoTamanho =
+        Map.identity()..addAll({for (final s in sizes) s: s.clone()});
+    _tamanhosDeOrigem = _origemDoTamanho.values.toList();
+    _dadosDeOrigem = {
+      ..._dados(MotivoDeEstoque.correcao),
+      'images': List.of(images),
+      'thumbs': List.of(thumbs),
+    };
   }
 
   Future<void> delete() async {
@@ -311,6 +534,7 @@ class Product extends ChangeNotifier {
     deleted = true;
   }
 
+  /// Cópia para editar: lembra como o produto estava (ver [save]).
   Product clone() {
     return Product(
       id: id,
@@ -329,7 +553,7 @@ class Product extends ChangeNotifier {
       lengthCm: lengthCm,
       codigo: codigo,
       fotosImportadas: List.from(fotosImportadas),
-    );
+    ).._guardarOrigem();
   }
 
   @override

@@ -9,6 +9,7 @@ import 'package:app_loja_digital/screens/product/components/product_images_carou
 import 'package:app_loja_digital/screens/product/components/size_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:app_loja_digital/models/product.dart';
+import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
 import 'package:provider/provider.dart';
 
@@ -52,9 +53,14 @@ class ProductScreen extends StatelessWidget {
                   return IconButton(
                     icon: const Icon(Icons.edit),
                     onPressed: () {
-                      Navigator.of(
-                        context,
-                      ).pushNamed('/edit_product', arguments: product);
+                      // O da lista: esta tela pode estar com um mais velho.
+                      final atual = context
+                          .read<ProductManager>()
+                          .findProductById(product.id ?? '');
+                      Navigator.of(context).pushNamed(
+                        '/edit_product',
+                        arguments: atual ?? product,
+                      );
                     },
                   );
                 }
