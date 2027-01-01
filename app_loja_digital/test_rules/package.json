@@ -2,11 +2,12 @@
   "name": "loja-firestore-regras",
   "private": true,
   "type": "module",
-  "description": "Teste das regras do Firestore da Loja (L4). Rodar com: npm test (confere Java e porta, depois sobe o emulador sozinho).",
+  "description": "Teste das regras do Firestore (L4) e do Storage (L51) da Loja. Rodar com: npm test (confere Java e portas, depois sobe os emuladores sozinho).",
   "scripts": {
     "pretest": "node checar.mjs",
-    "test": "firebase emulators:exec --only firestore --project demo-loja --config ../firebase.json \"node --test\""
+    "test": "firebase emulators:exec --only firestore,storage --project demo-loja --config ../firebase.json \"node --test --test-concurrency=1\""
   },
+  "comentario_concorrencia": "--test-concurrency=1: os arquivos de teste limpam o mesmo emulador do Firestore; em paralelo, um apagaria os dados do outro.",
   "comentario": "firebase-tools 13 roda o emulador com Java 17 (o do PC); a 14+ pede Java 21. Mesmo molde do mbti_project/firestore_tests.",
   "devDependencies": {
     "firebase-tools": "^13.35.1",
