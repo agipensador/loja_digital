@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import {
   checar,
   portaDoFirestore,
+  portaDoStorage,
   problemaDaPorta,
   problemaDoJava,
   versaoDoJava,
@@ -55,16 +56,37 @@ test('porta ocupada: frase clara; livre: sem problema', async () => {
   assert.equal(await problemaDaPorta(porta), null);
 });
 
-test('checar junta os dois problemas', async () => {
+test('porta do Storage sai do firebase.json; sem ela ou inválido, 9199', () => {
+  assert.equal(portaDoStorage('{"emulators":{"storage":{"port":9299}}}'), 9299);
+  assert.equal(portaDoStorage('{"emulators":{"firestore":{"port":8181}}}'), 9199);
+  assert.equal(portaDoStorage('não é json'), 9199);
+});
+
+test('porta do Storage ocupada: a frase diz que é a do Storage', async () => {
   const s = await ocuparPorta();
   const porta = s.address().port;
   try {
+    assert.match(await problemaDaPorta(porta, 'Storage'), new RegExp(`porta ${porta} \\(Storage`));
+  } finally {
+    await new Promise((r) => s.close(r));
+  }
+});
+
+test('checar junta os três problemas: Java, porta do Firestore e do Storage', async () => {
+  const f = await ocuparPorta();
+  const s = await ocuparPorta();
+  try {
     const problemas = await checar({
       rodar: semJava,
-      textoFirebaseJson: JSON.stringify({ emulators: { firestore: { port: porta } } }),
+      textoFirebaseJson: JSON.stringify({
+        emulators: { firestore: { port: f.address().port }, storage: { port: s.address().port } },
+      }),
     });
-    assert.equal(problemas.length, 2);
+    assert.equal(problemas.length, 3);
+    assert.match(problemas[1], /Firestore/);
+    assert.match(problemas[2], /Storage/);
   } finally {
+    await new Promise((r) => f.close(r));
     await new Promise((r) => s.close(r));
   }
 });

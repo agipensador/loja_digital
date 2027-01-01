@@ -1,19 +1,28 @@
-// Antes de subir o emulador (npm test → pretest): confere o Java e a porta
-// do Firestore e, se faltar algo, diz o que é e sai com erro — em vez de o
-// firebase-tools falhar com mensagem em inglês no meio do caminho.
+// Antes de subir o emulador (npm test → pretest): confere o Java e as portas
+// do Firestore e do Storage e, se faltar algo, diz o que é e sai com erro — em
+// vez de o firebase-tools falhar com mensagem em inglês no meio do caminho.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { pathToFileURL } from 'node:url';
 
+function portaDoEmulador(textoFirebaseJson, emulador, padrao) {
+  try {
+    const porta = JSON.parse(textoFirebaseJson)?.emulators?.[emulador]?.port;
+    return Number.isInteger(porta) && porta > 0 ? porta : padrao;
+  } catch {
+    return padrao;
+  }
+}
+
 /** Porta do Firestore no `firebase.json` (8080 se não estiver lá). */
 export function portaDoFirestore(textoFirebaseJson) {
-  try {
-    const porta = JSON.parse(textoFirebaseJson)?.emulators?.firestore?.port;
-    return Number.isInteger(porta) && porta > 0 ? porta : 8080;
-  } catch {
-    return 8080;
-  }
+  return portaDoEmulador(textoFirebaseJson, 'firestore', 8080);
+}
+
+/** Porta do Storage no `firebase.json` (9199 se não estiver lá). */
+export function portaDoStorage(textoFirebaseJson) {
+  return portaDoEmulador(textoFirebaseJson, 'storage', 9199);
 }
 
 /**
@@ -31,23 +40,23 @@ export function versaoDoJava(saida) {
 export function problemaDoJava(rodar = spawnSync) {
   const r = rodar('java', ['-version'], { encoding: 'utf8' });
   if (r.error || r.status !== 0) {
-    return 'Java não encontrado. O emulador do Firestore precisa do Java 11 ou mais novo (o PC usa o 17): instale e ponha o `java` no PATH.';
+    return 'Java não encontrado. Os emuladores do Firestore e do Storage precisam do Java 11 ou mais novo (o PC usa o 17): instale e ponha o `java` no PATH.';
   }
   const versao = versaoDoJava(`${r.stderr ?? ''}${r.stdout ?? ''}`);
   if (versao !== null && versao < 11) {
-    return `Java ${versao} é antigo demais. O emulador do Firestore precisa do 11 ou mais novo.`;
+    return `Java ${versao} é antigo demais. Os emuladores do Firestore e do Storage precisam do 11 ou mais novo.`;
   }
   return null;
 }
 
-/** Problema com a porta, ou null se está livre. */
-export function problemaDaPorta(porta) {
+/** Problema com a porta, ou null se está livre. `nome` diz de qual emulador. */
+export function problemaDaPorta(porta, nome = 'Firestore') {
   return new Promise((resolve) => {
     const servidor = createServer();
     servidor.once('error', (e) =>
       resolve(
         e.code === 'EADDRINUSE'
-          ? `A porta ${porta} (Firestore do emulador) está ocupada. Feche o outro emulador ou programa que está nela e rode de novo.`
+          ? `A porta ${porta} (${nome} do emulador) está ocupada. Feche o outro emulador ou programa que está nela e rode de novo.`
           : `Não consegui testar a porta ${porta}: ${e.message}`,
       ),
     );
@@ -62,8 +71,10 @@ export async function checar({ rodar = spawnSync, textoFirebaseJson } = {}) {
   const problemas = [];
   const java = problemaDoJava(rodar);
   if (java) problemas.push(java);
-  const porta = await problemaDaPorta(portaDoFirestore(texto));
-  if (porta) problemas.push(porta);
+  const firestore = await problemaDaPorta(portaDoFirestore(texto), 'Firestore');
+  if (firestore) problemas.push(firestore);
+  const storage = await problemaDaPorta(portaDoStorage(texto), 'Storage');
+  if (storage) problemas.push(storage);
   return problemas;
 }
 
@@ -73,5 +84,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     for (const p of problemas) console.error(`✗ ${p}`);
     process.exit(1);
   }
-  console.log('✓ Java e porta do Firestore ok — subindo o emulador.');
+  console.log('✓ Java e portas do Firestore e do Storage ok — subindo os emuladores.');
 }

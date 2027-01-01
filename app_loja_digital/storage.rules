@@ -1,27 +1,69 @@
 rules_version = '2';
 
-// Storage multi-tenant: imagens ficam em stores/{storeId}/... e só a equipe
-// da loja (donos ou funcionários, lidos do Firestore) pode gravar.
+// Storage multi-tenant: as fotos ficam em stores/{storeId}/... (L51, 01/01/2027).
+// - Leitura: pública (vitrine), em qualquer caminho.
+// - Gravar (criar ou trocar): só imagem (`image/*`) de até 5 MB, e só por quem
+//   tem a permissão da pasta — a mesma do Firestore:
+//     products/{produto}/…   productsCreate ou productsEdit
+//     home/{seção}/…         home
+//     locations/{unidade}/…  locations, na unidade em que trabalha
+//   Dono ou sócio (`masters`) pode nas três. Outra pasta da loja: ninguém.
+// - Apagar: a mesma permissão, sem olhar tipo nem tamanho.
+// As regras do Storage leem no máximo 2 documentos do Firestore por pedido:
+// aqui são a loja e o funcionário, cada um lido uma vez só (`let`).
 service firebase.storage {
   match /b/{bucket}/o {
 
-    function isStoreTeam(storeId) {
-      return request.auth != null && (
-        request.auth.uid in firestore.get(
-          /databases/(default)/documents/stores/$(storeId)).data.masters ||
-        firestore.exists(
-          /databases/(default)/documents/stores/$(storeId)/staff/$(request.auth.uid))
-      );
+    function lojaDoc(storeId) {
+      return /databases/(default)/documents/stores/$(storeId);
     }
 
-    // Caminho novo (multi-tenant): stores/{storeId}/products|home|locations/...
-    match /stores/{storeId}/{allPaths=**} {
-      allow read: if true;
-      allow write: if isStoreTeam(storeId);
+    function funcionarioDoc(storeId) {
+      return /databases/(default)/documents/stores/$(storeId)/staff/$(request.auth.uid);
     }
 
-    // Caminhos antigos (pré multi-tenant): leitura mantida para as imagens
-    // já publicadas; escrita bloqueada — novos uploads vão para stores/...
+    // Foto que entra: imagem de até 5 MB (o app manda JPEG de ~0,3 MB).
+    function fotoValida() {
+      return request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    // Dono/sócio pode tudo; funcionário precisa de uma das `perms` e, quando
+    // `unidade` não é nula, trabalhar nela (`locationIds` vazio = todas).
+    function pode(storeId, perms, unidade) {
+      let loja = firestore.get(lojaDoc(storeId));
+      let ehDono = loja != null && request.auth.uid in loja.data.get('masters', []);
+      return request.auth != null && (ehDono || podeComoFuncionario(storeId, perms, unidade));
+    }
+
+    function podeComoFuncionario(storeId, perms, unidade) {
+      let func = firestore.get(funcionarioDoc(storeId));
+      let permsDele = func == null ? {} : func.data.get('perms', {});
+      let unidades = func == null ? [] : func.data.get('locationIds', []);
+      return func != null &&
+        (permsDele.get(perms[0], false) == true ||
+          (perms.size() > 1 && permsDele.get(perms[1], false) == true)) &&
+        (unidade == null || unidades.size() == 0 || unidade in unidades);
+    }
+
+    match /stores/{storeId}/products/{produto}/{arquivo=**} {
+      allow create, update: if fotoValida() &&
+        pode(storeId, ['productsCreate', 'productsEdit'], null);
+      allow delete: if pode(storeId, ['productsCreate', 'productsEdit'], null);
+    }
+
+    match /stores/{storeId}/home/{secao}/{arquivo=**} {
+      allow create, update: if fotoValida() && pode(storeId, ['home'], null);
+      allow delete: if pode(storeId, ['home'], null);
+    }
+
+    match /stores/{storeId}/locations/{unidade}/{arquivo=**} {
+      allow create, update: if fotoValida() && pode(storeId, ['locations'], unidade);
+      allow delete: if pode(storeId, ['locations'], unidade);
+    }
+
+    // Leitura pública de tudo, inclusive os caminhos antigos (pré multi-tenant,
+    // fora de stores/). Escrita fora das três pastas acima: ninguém.
     match /{allPaths=**} {
       allow read: if true;
       allow write: if false;
