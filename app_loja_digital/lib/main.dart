@@ -29,6 +29,7 @@ import 'package:app_loja_digital/models/favorites_manager.dart';
 import 'package:app_loja_digital/models/home_manager.dart';
 import 'package:app_loja_digital/screens/a2_publish/a2_publish_screen.dart';
 import 'package:app_loja_digital/screens/appearance/appearance_screen.dart';
+import 'package:app_loja_digital/screens/giro/rota_do_giro.dart';
 import 'package:app_loja_digital/screens/stock/stock_panel_screen.dart';
 import 'package:app_loja_digital/models/orders_manager.dart';
 import 'package:app_loja_digital/models/product_manager.dart';
@@ -377,6 +378,8 @@ Route<dynamic> _rota(RouteSettings settings) {
               initialLocationId: settings.arguments as String?,
             ),
       );
+    case '/giro':
+      return MaterialPageRoute(builder: (_) => const RotaDoGiro());
     case '/notifications':
       return MaterialPageRoute(builder: (_) => const NotificationsScreen());
     case '/compose_campaign':

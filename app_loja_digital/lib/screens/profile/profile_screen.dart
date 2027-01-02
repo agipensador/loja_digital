@@ -211,6 +211,15 @@ class ProfileScreen extends StatelessWidget {
                     onTap: () => Navigator.of(context).pushNamed('/stock'),
                   ),
                   ListTile(
+                    leading: Icon(Icons.bar_chart, color: primaryColor),
+                    title: const Text('Giro do estoque'),
+                    subtitle: const Text(
+                      'O que entrou, o que gira e quanto vale',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).pushNamed('/giro'),
+                  ),
+                  ListTile(
                     leading: Icon(Icons.contacts, color: primaryColor),
                     title: const Text('Fornecedores'),
                     subtitle: const Text('Pedido de reposição pelo WhatsApp'),

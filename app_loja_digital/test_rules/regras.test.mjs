@@ -20,8 +20,11 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  documentId,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -1126,6 +1129,39 @@ describe('história do estoque (L38)', () => {
       await assertSucceeds(getDocs(collection(db(quem), 'stores/lojaB/stockMoves')));
       await assertSucceeds(getDocs(collection(db(quem), 'stores/lojaB/stockMonths')));
     }
+  });
+
+  // As consultas de `lib/services/giro_firestore.dart` (L40), como estão lá.
+  test('os gráficos leem com a permissão de estoque, e o emulador aceita as consultas', async () => {
+    await pôr('stores/lojaB/stockMonths/2026-10', { ...mes, vendeu: 1 });
+    await pôr('stores/lojaB/stockMonths/2026-12/produtos/p2', { nome: 'Saia', entrou: 0, vendeu: 9, perdeu: 0 });
+    await pôr('stores/lojaB/stockMonths/2026-12/produtos/p3', { nome: 'Meia', entrou: 4, vendeu: 0, perdeu: 0 });
+    await pôr('stores/lojaB/stockMoves/ev0-0', { ...movimento, em: 0, antes: 7, ordem: 'p1|2026-11-01T10:00:00.000Z|ev0-0' });
+    await pôr('stores/lojaB/stockMoves/ev2-0', { ...movimento, em: 2, ordem: 'p1|2026-12-20T10:00:00.000Z|ev2-0' });
+    await pôr('stores/lojaB/stockMoves/ev3-0', { ...movimento, em: 3, productId: 'p10', ordem: 'p10|2026-12-21T10:00:00.000Z|ev3-0' });
+    const ids = async (q) => (await assertSucceeds(getDocs(q))).docs.map((d) => d.id);
+    const consultas = (f) => {
+      const meses = collection(f, 'stores/lojaB/stockMonths');
+      const produtos = collection(f, 'stores/lojaB/stockMonths/2026-12/produtos');
+      const moves = collection(f, 'stores/lojaB/stockMoves');
+      const doP1 = (desde) => [where('ordem', '>=', `p1|${desde}`), where('ordem', '<', 'p1|\uf8ff'), orderBy('ordem')];
+      return {
+        meses: query(meses, where(documentId(), '>=', '2026-11')),
+        vendidos: query(produtos, where('vendeu', '>', 0), orderBy('vendeu', 'desc'), limit(10)),
+        primeiro: query(moves, orderBy('em'), limit(1)),
+        desde: query(moves, ...doP1('2026-12-01T00:00:00.000Z')),
+        primeiroDoProduto: query(moves, ...doP1(''), limit(1)),
+      };
+    };
+    for (const quem of ['donaB', 'estoque']) {
+      const q = consultas(db(quem));
+      assert.deepEqual(await ids(q.meses), ['2026-12']);
+      assert.deepEqual(await ids(q.vendidos), ['p2', 'p1']);
+      assert.deepEqual(await ids(q.primeiro), ['ev0-0']);
+      assert.deepEqual(await ids(q.desde), ['ev2-0']);
+      assert.deepEqual(await ids(q.primeiroDoProduto), ['ev0-0']);
+    }
+    for (const q of Object.values(consultas(db('vendas')))) await assertFails(getDocs(q));
   });
 
   test('funcionário sem estoque, cliente, outra loja e visitante não leem', async () => {
