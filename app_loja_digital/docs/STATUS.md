@@ -9,6 +9,36 @@
 **Checklist da 1ª versão publicável:** ARQUITETURA_SAAS.md → "CHECKLIST DA 1ª VERSÃO PUBLICÁVEL (v1)".
 **Rumo (03/12):** `_hub/fichas/LOJA-plataforma-e-A2.md` — o lojista cria a loja sozinho (M1, 31/01/2027) e a loja aparece no A2 depois de aprovada (M2, 15/03/2027).
 
+### Rodada 2027-01-01 — "Giro do estoque": três gráficos (tarefa L40, Opus)
+
+- Perfil → **Giro do estoque** (dono e quem tem a permissão de estoque), com
+  os últimos 6 meses. Três abas:
+  - **Entrou e saiu:** colunas por mês; a perda escrita embaixo.
+  - **O que gira:** os 10 mais vendidos do mês escolhido e os **Parados**
+    (já tinham estoque há 60 dias e não venderam desde então; primeiro o que
+    tem mais dinheiro parado).
+  - **Quanto vale:** o valor de hoje, pelo preço de venda, e o do fim de
+    cada mês (o de hoje menos o que mudou nos meses seguintes).
+- Tocar na coluna ou no ponto mostra o número, e a mesma informação está em
+  lista embaixo (leitor de tela).
+- **Sem história:** "Os gráficos começam a contar em <data>". Mês de antes do
+  começo não aparece; mês sem movimento aparece com zero. Com menos de 60
+  dias de história, "Parados" diz a partir de quando vale.
+- **Limites conhecidos:** soma a loja inteira, não por unidade (o servidor
+  guarda o mês sem a unidade). Venda cancelada ainda conta como
+  venda em "Parados". Logo após uma venda, os meses passados
+  podem sair errados por alguns segundos, até o servidor somar: "Atualizar"
+  acerta.
+- Contas em `lib/models/giro_do_estoque.dart` (sem Firebase); leitura em
+  `lib/services/giro_firestore.dart`, sempre do servidor (também os produtos: o
+  catálogo do aparelho pode estar velho) e sem índice composto;
+  telas em `lib/screens/giro/`. Pacote novo: `fl_chart` 1.3.2.
+- **Só tem número depois de publicar o servidor** (funções e regras da L38).
+  Regras não mudaram nesta tarefa.
+- Conferido na web em 360 px contra o emulador (01/01), com dados de teste:
+  as três abas e o número ao tocar. Com a loja de verdade, falta ver.
+- Portão (01/01): app 625/625, regras 180/180, analyze sem aviso novo.
+
 ### Rodada 2027-01-01 — Storage: só foto, até 5 MB, por quem tem permissão (tarefa L51, agente)
 
 - **`storage.rules` por pasta.** Antes, qualquer pessoa da equipe gravava
