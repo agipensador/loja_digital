@@ -11,6 +11,7 @@ class _Dados {
   _Dados({
     required this.agora,
     required this.inicio,
+    required this.primeiro,
     required this.meses,
     required this.produtos,
   });
@@ -19,6 +20,9 @@ class _Dados {
 
   /// `null` = a história ainda não começou.
   final DateTime? inicio;
+
+  /// O primeiro movimento (o início pode ser só uma mudança de preço).
+  final DateTime? primeiro;
   final List<SomaDoMes> meses;
   final List<Product> produtos;
 }
@@ -29,14 +33,12 @@ class GiroDoEstoqueScreen extends StatefulWidget {
   const GiroDoEstoqueScreen({
     super.key,
     required this.fonte,
-    required this.lerProdutos,
     this.podeVer = true,
     this.variasUnidades = false,
     this.agora = DateTime.now,
   });
 
   final FonteDoGiro fonte;
-  final Future<List<Product>> Function() lerProdutos;
   final bool podeVer;
   final bool variasUnidades;
   final DateTime Function() agora;
@@ -56,13 +58,14 @@ class _GiroDoEstoqueScreenState extends State<GiroDoEstoqueScreen> {
   Future<_Dados> _carregar() async {
     final agora = widget.agora();
     final desde = somarMeses(mesDeSaoPaulo(agora), 1 - mesesNoGiro);
-    final produtos = await widget.lerProdutos();
     final somas = await widget.fonte.meses(desde);
-    final primeiro = await widget.fonte.primeiroDaLoja();
-    final inicio = inicioDaHistoria(primeiro?.em, somas);
+    final primeiro = await widget.fonte.primeiroMovimento();
+    final produtos = await widget.fonte.produtos();
+    final inicio = inicioDaHistoria(primeiro, somas);
     return _Dados(
       agora: agora,
       inicio: inicio,
+      primeiro: primeiro,
       meses:
           inicio == null
               ? const []
@@ -70,6 +73,11 @@ class _GiroDoEstoqueScreenState extends State<GiroDoEstoqueScreen> {
       produtos: produtos,
     );
   }
+
+  Future<List<Product>> _lerParados(_Dados d) async => acharParados(
+    d.produtos,
+    await widget.fonte.movimentosDesde(d.agora.subtract(tempoParado)),
+  );
 
   void _recarregar() => setState(() {
     _vendidos.clear();
@@ -218,7 +226,7 @@ class _GiroDoEstoqueScreenState extends State<GiroDoEstoqueScreen> {
     // por ela (o FutureBuilder o recebe do mesmo jeito).
     final vendidos =
         _vendidos[mes] ??= widget.fonte.maisVendidos(mes)..ignore();
-    final faltaPara = paradosSoEm(d.inicio!, d.agora);
+    final faltaPara = paradosSoEm(d.primeiro, d.agora);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -272,9 +280,7 @@ class _GiroDoEstoqueScreenState extends State<GiroDoEstoqueScreen> {
           )
         else
           _Parte<List<Product>>(
-            futuro:
-                _parados ??= acharParados(widget.fonte, d.produtos, d.agora)
-                  ..ignore(),
+            futuro: _parados ??= _lerParados(d)..ignore(),
             aoTentar: () => setState(() => _parados = null),
             pronto:
                 (lista) =>

@@ -1,4 +1,3 @@
-import 'package:app_loja_digital/models/product_manager.dart';
 import 'package:app_loja_digital/models/staff_member.dart';
 import 'package:app_loja_digital/models/stores_manager.dart';
 import 'package:app_loja_digital/models/user_manager.dart';
@@ -21,17 +20,10 @@ class _RotaDoGiroState extends State<RotaDoGiro> {
 
   @override
   Widget build(BuildContext context) {
-    final catalogo = context.read<ProductManager>();
     return GiroDoEstoqueScreen(
       fonte: _fonte,
       podeVer: context.watch<UserManager>().can(Perm.stock),
       variasUnidades: context.watch<StoresManager>().isMultiLocation,
-      // O valor de hoje tem de ser o do banco: outro aparelho pode ter
-      // vendido depois que esta loja abriu.
-      lerProdutos: () async {
-        await catalogo.refresh();
-        return catalogo.allProducts;
-      },
     );
   }
 }

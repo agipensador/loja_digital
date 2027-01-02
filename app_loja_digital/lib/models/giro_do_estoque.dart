@@ -42,34 +42,33 @@ class SomaDoMes {
 
 /// A soma de um produto num mês (`stockMonths/{aaaa-mm}/produtos/{pid}`).
 class SomaDoProduto {
-  const SomaDoProduto(
-    this.id, {
-    this.nome = '',
-    this.entrou = 0,
-    this.vendeu = 0,
-  });
+  const SomaDoProduto(this.id, {this.nome = '', this.vendeu = 0});
 
   factory SomaDoProduto.doMapa(String id, Map<String, dynamic> d) =>
       SomaDoProduto(
         id,
         nome: d['nome'] is String ? d['nome'] as String : '',
-        entrou: _inteiro(d['entrou']),
         vendeu: _inteiro(d['vendeu']),
       );
 
   final String id;
   final String nome;
-  final int entrou;
   final int vendeu;
 }
 
-/// O primeiro movimento gravado, da loja ou de um produto.
-class PrimeiroMovimento {
-  const PrimeiroMovimento({required this.em, required this.antes});
-  final DateTime em;
+/// Um movimento do estoque (`stockMoves`), só com o que "Parados" usa.
+class MovimentoDoGiro {
+  const MovimentoDoGiro(this.productId, this.delta, {this.venda = false});
 
-  /// O estoque antes dele.
-  final int antes;
+  factory MovimentoDoGiro.doMapa(Map<String, dynamic> d) => MovimentoDoGiro(
+    d['productId'] is String ? d['productId'] as String : '',
+    _inteiro(d['delta']),
+    venda: d['motivo'] == 'venda_balcao' || d['motivo'] == 'venda_site',
+  );
+
+  final String productId;
+  final int delta;
+  final bool venda;
 }
 
 /// O que os gráficos leem do banco. A tela recebe por parâmetro, para o
@@ -78,19 +77,17 @@ abstract class FonteDoGiro {
   /// As somas de [desde] (`aaaa-mm`) em diante; mês sem registro não vem.
   Future<List<SomaDoMes>> meses(String desde);
 
-  /// O primeiro movimento da loja; `null` = a história não começou.
-  Future<PrimeiroMovimento?> primeiroDaLoja();
+  /// A hora do primeiro movimento da loja; `null` = ainda não houve.
+  Future<DateTime?> primeiroMovimento();
 
   /// Os [limite] que mais venderam em [mes], do maior para o menor.
   Future<List<SomaDoProduto>> maisVendidos(String mes, {int limite});
 
-  /// Todos os produtos que mexeram em [mes].
-  Future<List<SomaDoProduto>> produtosDoMes(String mes);
+  /// Todos os movimentos da loja de [desde] em diante.
+  Future<List<MovimentoDoGiro>> movimentosDesde(DateTime desde);
 
-  /// Quanto o produto vendeu de [desde] em diante.
-  Future<int> vendidoDesde(String productId, DateTime desde);
-
-  Future<PrimeiroMovimento?> primeiroDoProduto(String productId);
+  /// Os produtos como estão **no banco** agora, sem os excluídos.
+  Future<List<Product>> produtos();
 }
 
 /// O que não deu para ler, com a frase para a tela.
@@ -207,79 +204,41 @@ List<int> valorNoFimDeCadaMes(List<SomaDoMes> meses, int hojeEmCentavos) {
   return valores;
 }
 
-/// Dia em que "Parados" passa a valer, ou `null` se já vale.
-DateTime? paradosSoEm(DateTime inicio, DateTime agora) {
-  final dia = inicio.add(tempoParado);
+/// Dia em que "Parados" passa a valer, ou `null` se já vale. [primeiro] é o
+/// primeiro movimento gravado: antes dele não se sabe o que vendeu.
+DateTime? paradosSoEm(DateTime? primeiro, DateTime agora) {
+  final dia = (primeiro ?? agora).add(tempoParado);
   return dia.isAfter(agora) ? dia : null;
 }
 
-/// Produtos com estoque e sem venda há [tempoParado], do que tem mais
-/// dinheiro parado ao que tem menos. Só chame com a história completa (ver
-/// [paradosSoEm]).
+/// Produtos que já tinham estoque há [tempoParado], ainda têm e não venderam
+/// desde então; primeiro o que tem mais dinheiro parado.
 ///
-/// As somas por mês resolvem quase todos. Sobram duas dúvidas, perguntadas
-/// só para quem precisa: a venda do mês em que os 60 dias começam foi antes
-/// ou depois do dia, e quem teve entrada já existia ou chegou agora.
-Future<List<Product>> acharParados(
-  FonteDoGiro fonte,
+/// [movimentos] são todos os desde aquele dia. O estoque de lá é o de agora
+/// menos o que mudou: assim produto novo, ou que estava zerado e foi
+/// reposto, não conta como parado, e um antigo que ganhou uma cor nova
+/// continua contando.
+List<Product> acharParados(
   List<Product> produtos,
-  DateTime agora,
-) async {
-  final corte = agora.subtract(tempoParado);
-  final mesDoCorte = mesDeSaoPaulo(corte);
-  final mesDeAgora = mesDeSaoPaulo(agora);
-  final meses = [
-    for (var m = mesDoCorte; m.compareTo(mesDeAgora) <= 0; m = somarMeses(m, 1))
-      m,
-  ];
-  final somas = await Future.wait(meses.map(fonte.produtosDoMes));
-
-  final vendeuDepois = <String>{};
-  final vendeuNoCorte = <String>{};
-  final teveEntrada = <String>{};
-  for (var i = 0; i < meses.length; i++) {
-    for (final s in somas[i]) {
-      if (s.vendeu > 0) (i == 0 ? vendeuNoCorte : vendeuDepois).add(s.id);
-      if (s.entrou > 0) teveEntrada.add(s.id);
-    }
+  List<MovimentoDoGiro> movimentos,
+) {
+  final mudou = <String, int>{};
+  final vendeu = <String, int>{};
+  for (final m in movimentos) {
+    mudou[m.productId] = (mudou[m.productId] ?? 0) + m.delta;
+    // "Desfazer" grava o mesmo motivo ao contrário: a venda volta a zero.
+    if (m.venda) vendeu[m.productId] = (vendeu[m.productId] ?? 0) - m.delta;
   }
-
-  Future<bool> parado(Product p) async {
-    final id = p.id!;
-    if (vendeuNoCorte.contains(id) && await fonte.vendidoDesde(id, corte) > 0) {
-      return false;
-    }
-    if (teveEntrada.contains(id)) {
-      final primeiro = await fonte.primeiroDoProduto(id);
-      // Chegou há menos de 60 dias: é novo, não parado.
-      if (primeiro != null &&
-          !primeiro.em.isBefore(corte) &&
-          primeiro.antes == 0) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  final candidatos = [
+  return [
     for (final p in produtos)
-      if (p.id != null && p.hasStock && !vendeuDepois.contains(p.id)) p,
-  ];
-  final parados = <Product>[];
-  // De 20 em 20, para uma loja grande não abrir centenas de consultas juntas.
-  const lote = 20;
-  for (var i = 0; i < candidatos.length; i += lote) {
-    final grupo = candidatos.skip(i).take(lote).toList();
-    final respostas = await Future.wait(grupo.map(parado));
-    for (var j = 0; j < grupo.length; j++) {
-      if (respostas[j]) parados.add(grupo[j]);
-    }
-  }
-  parados.sort((a, b) {
+      if (p.hasStock &&
+          p.totalStock - (mudou[p.id] ?? 0) > 0 &&
+          (vendeu[p.id] ?? 0) <= 0)
+        p,
+  ]..sort((a, b) {
     final valor = valorEmCentavos(b).compareTo(valorEmCentavos(a));
     return valor != 0 ? valor : a.name.compareTo(b.name);
   });
-  return parados;
 }
 
 /// Passo "redondo" (1, 2 ou 5 × 10ⁿ) para até 4 linhas no eixo até [maximo].

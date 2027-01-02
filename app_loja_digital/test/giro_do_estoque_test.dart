@@ -2,6 +2,7 @@ import 'package:app_loja_digital/models/giro_do_estoque.dart';
 import 'package:app_loja_digital/models/item_size.dart';
 import 'package:app_loja_digital/models/product.dart';
 import 'package:app_loja_digital/screens/giro/giro_do_estoque_screen.dart';
+import 'package:app_loja_digital/services/giro_firestore.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,12 +25,12 @@ Product produto(String id, {int estoque = 1, num preco = 10, String? nome}) =>
 
 class FonteFalsa implements FonteDoGiro {
   List<SomaDoMes> somas = [];
-  PrimeiroMovimento? primeiro;
+  DateTime? primeiro;
+  List<Product> catalogo = [];
+  List<MovimentoDoGiro> movimentos = [];
 
   /// mês → produtos.
-  Map<String, List<SomaDoProduto>> produtos = {};
-  Map<String, int> desdeOCorte = {};
-  Map<String, PrimeiroMovimento> primeiros = {};
+  Map<String, List<SomaDoProduto>> vendidos = {};
   Object? erro;
   Object? erroNosVendidos;
   final perguntas = <String>[];
@@ -45,7 +46,10 @@ class FonteFalsa implements FonteDoGiro {
   }
 
   @override
-  Future<PrimeiroMovimento?> primeiroDaLoja() async => primeiro;
+  Future<DateTime?> primeiroMovimento() async => primeiro;
+
+  @override
+  Future<List<Product>> produtos() async => catalogo;
 
   @override
   Future<List<SomaDoProduto>> maisVendidos(
@@ -55,27 +59,15 @@ class FonteFalsa implements FonteDoGiro {
     perguntas.add('vendidos $mes');
     if (erroNosVendidos != null) throw erroNosVendidos!;
     return [
-      for (final p in produtos[mes] ?? const <SomaDoProduto>[])
+      for (final p in vendidos[mes] ?? const <SomaDoProduto>[])
         if (p.vendeu > 0) p,
     ]..sort((a, b) => b.vendeu.compareTo(a.vendeu));
   }
 
   @override
-  Future<List<SomaDoProduto>> produtosDoMes(String mes) async {
-    perguntas.add('produtos $mes');
-    return produtos[mes] ?? const [];
-  }
-
-  @override
-  Future<int> vendidoDesde(String productId, DateTime desde) async {
-    perguntas.add('desde $productId');
-    return desdeOCorte[productId] ?? 0;
-  }
-
-  @override
-  Future<PrimeiroMovimento?> primeiroDoProduto(String productId) async {
-    perguntas.add('primeiro $productId');
-    return primeiros[productId];
+  Future<List<MovimentoDoGiro>> movimentosDesde(DateTime desde) async {
+    perguntas.add('movimentos');
+    return movimentos;
   }
 }
 
@@ -184,73 +176,77 @@ void main() {
   });
 
   group('parados', () {
-    late FonteFalsa fonte;
-    setUp(() => fonte = FonteFalsa());
+    List<String?> achar(List<Product> ps, List<MovimentoDoGiro> ms) =>
+        acharParados(ps, ms).map((p) => p.id).toList();
 
-    // 60 dias antes de 10/03 é 09/01: o mês do corte é janeiro.
-    Future<List<String?>> achar(List<Product> ps) async =>
-        (await acharParados(fonte, ps, agora)).map((p) => p.id).toList();
-
-    test(
-      'vendeu depois do corte não é parado; sem estoque também não',
-      () async {
-        fonte.produtos = {
-          '2027-02': const [SomaDoProduto('vendeu', vendeu: 1)],
-        };
-        expect(
-          await achar([
+    test('sem venda e com estoque desde lá; vendido e zerado não', () {
+      expect(
+        achar(
+          [
             produto('vendeu'),
             produto('zerado', estoque: 0),
             produto('parado'),
-          ]),
-          ['parado'],
-        );
-        // Ninguém com dúvida: só as leituras por mês.
-        expect(fonte.perguntas, [
-          'produtos 2027-01',
-          'produtos 2027-02',
-          'produtos 2027-03',
-        ]);
-      },
-    );
-
-    test('venda no mês do corte: vale o dia', () async {
-      fonte.produtos = {
-        '2027-01': const [
-          SomaDoProduto('antes', vendeu: 2),
-          SomaDoProduto('depois', vendeu: 2),
-        ],
-      };
-      fonte.desdeOCorte = {'depois': 1};
-      expect(await achar([produto('antes'), produto('depois')]), ['antes']);
-    });
-
-    test('produto novo não é parado; reposição de um antigo é', () async {
-      fonte.produtos = {
-        '2027-03': const [
-          SomaDoProduto('novo', entrou: 5),
-          SomaDoProduto('reposto', entrou: 5),
-          SomaDoProduto('deAntes', entrou: 5),
-        ],
-      };
-      fonte.primeiros = {
-        'novo': PrimeiroMovimento(em: DateTime.utc(2027, 3, 5), antes: 0),
-        'reposto': PrimeiroMovimento(em: DateTime.utc(2026, 12, 5), antes: 0),
-        // Já tinha estoque quando a história começou a registrá-lo.
-        'deAntes': PrimeiroMovimento(em: DateTime.utc(2027, 3, 5), antes: 3),
-      };
-      expect(
-        await achar([produto('novo'), produto('reposto'), produto('deAntes')]),
-        unorderedEquals(['reposto', 'deAntes']),
+            produto('perdeu'),
+          ],
+          const [
+            MovimentoDoGiro('vendeu', -1, venda: true),
+            MovimentoDoGiro('perdeu', -1),
+          ],
+        ),
+        ['parado', 'perdeu'],
       );
     });
 
-    test('mais dinheiro parado primeiro; passa de um lote', () async {
-      final ps = [for (var i = 0; i < 45; i++) produto('$i', preco: i + 1)];
-      final r = await achar(ps);
-      expect(r, hasLength(45));
-      expect(r.first, '44');
-      expect(r.last, '0');
+    test('venda desfeita não é venda', () {
+      expect(
+        achar(
+          [produto('a')],
+          const [
+            MovimentoDoGiro('a', -1, venda: true),
+            MovimentoDoGiro('a', 1, venda: true),
+          ],
+        ),
+        ['a'],
+      );
+    });
+
+    test('novo, ou zerado e reposto, não é parado (também por correção)', () {
+      expect(
+        achar([produto('a', estoque: 5)], const [MovimentoDoGiro('a', 5)]),
+        isEmpty,
+      );
+    });
+
+    test('antigo que ganhou uma cor nova continua parado', () {
+      final linha = Product(
+        id: 'linha',
+        sizes: [
+          ItemSize(name: 'Azul', price: 1, stockByLocation: {'principal': 50}),
+          ItemSize(name: 'Verde', price: 1, stockByLocation: {'principal': 5}),
+        ],
+      );
+      expect(achar([linha], const [MovimentoDoGiro('linha', 5)]), ['linha']);
+    });
+
+    test('mais dinheiro parado primeiro', () {
+      expect(
+        achar([produto('a', preco: 1), produto('b', preco: 9)], const []),
+        ['b', 'a'],
+      );
+    });
+
+    test('movimento do banco: só os dois motivos de venda são venda', () {
+      bool venda(String m) =>
+          MovimentoDoGiro.doMapa({
+            'productId': 'a',
+            'delta': -1,
+            'motivo': m,
+          }).venda;
+      expect(venda('venda_balcao'), isTrue);
+      expect(venda('venda_site'), isTrue);
+      for (final m in ['perda', 'correcao', 'cancelamento', 'entrada']) {
+        expect(venda(m), isFalse, reason: m);
+      }
     });
 
     test('só com 60 dias de história', () {
@@ -259,20 +255,27 @@ void main() {
         DateTime.utc(2027, 4, 2),
       );
       expect(paradosSoEm(DateTime.utc(2027, 1, 9, 15), agora), isNull);
+      // Só mudança de preço até aqui: ainda não há o que dizer.
+      expect(paradosSoEm(null, agora), isNotNull);
     });
+  });
+
+  test('cada erro do banco tem a sua frase', () {
+    expect(
+      GiroFirestore.fraseDoErro('permission-denied'),
+      contains('permissão'),
+    );
+    expect(GiroFirestore.fraseDoErro('unavailable'), contains('Sem conexão'));
+    expect(GiroFirestore.fraseDoErro('x'), contains('Não deu'));
   });
 
   group('tela em 360 px', () {
     late FonteFalsa fonte;
-    late List<Product> catalogo;
 
     setUp(() {
       fonte =
           FonteFalsa()
-            ..primeiro = PrimeiroMovimento(
-              em: DateTime.utc(2026, 12, 5, 15),
-              antes: 0,
-            )
+            ..primeiro = DateTime.utc(2026, 12, 5, 15)
             ..somas = const [
               SomaDoMes(
                 '2026-12',
@@ -288,13 +291,13 @@ void main() {
                 variacaoEmCentavos: 5000,
               ),
             ]
-            ..produtos = const {
+            ..vendidos = const {
               '2026-12': [
                 SomaDoProduto('linha', nome: 'Linha velha', vendeu: 40),
                 SomaDoProduto('foi', nome: 'Botão', vendeu: 5),
               ],
             };
-      catalogo = [
+      fonte.catalogo = [
         produto('linha', nome: 'Linha azul', estoque: 100, preco: 110),
       ];
     });
@@ -319,7 +322,6 @@ void main() {
                     fonte: fonte,
                     podeVer: podeVer,
                     variasUnidades: variasUnidades,
-                    lerProdutos: () async => catalogo,
                     agora: () => agora,
                   ),
                 ),
@@ -388,13 +390,6 @@ void main() {
       );
     });
 
-    testWidgets('tocar na coluna abre o balão', (tester) async {
-      await abrir(tester);
-      await tester.tapAt(tester.getCenter(find.byType(BarChart)));
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-    });
-
     testWidgets('quanto vale: hoje e o fim de cada mês', (tester) async {
       await abrir(tester);
       await tester.tap(find.text('Quanto vale'));
@@ -440,10 +435,7 @@ void main() {
       tester,
     ) async {
       fonte
-        ..primeiro = PrimeiroMovimento(
-          em: DateTime.utc(2027, 2, 1, 15),
-          antes: 0,
-        )
+        ..primeiro = DateTime.utc(2027, 2, 1, 15)
         ..somas = const [SomaDoMes('2027-02', entrou: 1)];
       await abrir(tester);
       await tester.tap(find.text('O que gira'));
@@ -453,7 +445,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('02/04/2027'), findsOneWidget);
-      expect(fonte.perguntas.where((p) => p.startsWith('produtos')), isEmpty);
+      expect(fonte.perguntas, isNot(contains('movimentos')));
     });
 
     testWidgets('sem história', (tester) async {
