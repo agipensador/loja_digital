@@ -66,7 +66,7 @@ class FonteFalsa implements FonteDoGiro {
 
   @override
   Future<List<MovimentoDoGiro>> movimentosDesde(DateTime desde) async {
-    perguntas.add('movimentos');
+    perguntas.add('movimentos ${desde.toIso8601String()}');
     return movimentos;
   }
 }
@@ -419,6 +419,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Nenhuma venda em março de 2027.'), findsOneWidget);
       // História de 05/12 a 10/03: já há 60 dias.
+      expect(fonte.perguntas, contains('movimentos 2027-01-09T15:00:00.000Z'));
       expect(find.text('Linha azul'), findsOneWidget);
       expect(find.textContaining('100 unidades'), findsOneWidget);
 
@@ -445,7 +446,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('02/04/2027'), findsOneWidget);
-      expect(fonte.perguntas, isNot(contains('movimentos')));
+      expect(fonte.perguntas.join(), isNot(contains('movimentos')));
     });
 
     testWidgets('sem história', (tester) async {
